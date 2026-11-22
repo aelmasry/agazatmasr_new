@@ -1,0 +1,83 @@
+/* Flight inquiry form (flight-booking.php only). Builds on the theme's form_title/step/btn_1 styles. */
+
+.agz-fi-hp {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.agz-fi-intro {
+    margin-bottom: 25px;
+}
+
+.agz-fi-feedback:focus {
+    outline: none;
+}
+
+.agz-fi-req {
+    color: #e04f67;
+}
+
+.agz-fi-trip-type {
+    border: 0;
+    padding: 0;
+    margin: 0 0 15px;
+    min-width: 0;
+}
+
+.agz-fi-legend {
+    width: auto;
+    border: 0;
+    margin-bottom: 8px;
+    font-size: inherit;
+    font-weight: 700;
+}
+
+.agz-fi-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-inline-end: 24px;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.agz-fi-choice input {
+    margin: 0;
+}
+
+/* Dates are typed/stored as YYYY-MM-DD; keep them aligned with the RTL form. */
+.agz-fi-form input[name="travel_date"],
+.agz-fi-form input[name="return_date"] {
+    text-align: right;
+}
+
+.agz-fi-return[hidden] {
+    display: none !important;
+}
+
+.agz-fi-error {
+    display: block;
+    margin-top: 4px;
+    color: #c9302c;
+    font-size: 12px;
+}
+
+.agz-fi-form .has-error .form-control {
+    border-color: #c9302c;
+}
+
+.agz-fi-submit {
+    min-width: 180px;
+    min-height: 44px;
+}
+
+.agz-fi-submit[disabled] {
+    opacity: .6;
+    cursor: wait;
+}

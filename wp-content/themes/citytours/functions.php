@@ -49,6 +49,7 @@ require_once(CT_INC_DIR . '/widgets/main.php');
 require_once(CT_INC_DIR .'/shortcode/search-container/search_container.php');
 require_once(CT_INC_DIR .'/shortcode/featured_districts.php');
 require_once(CT_INC_DIR .'/shortcode/featured_tour_type.php');
+require_once(CT_INC_DIR . '/flight-inquiry/bootstrap.php');
 // require_once(CT_INC_DIR . '/core/model.php');
 require_once('utility-functions.php');
 // Translation
