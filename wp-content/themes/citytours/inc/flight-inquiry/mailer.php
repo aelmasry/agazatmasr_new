@@ -57,7 +57,9 @@ function agz_fi_whatsapp_url($phone)
  */
 function agz_fi_header_name($name)
 {
-    return trim(preg_replace('/[\r\n"<>,;:\\\\]+/', ' ', (string) $name));
+    $name = preg_replace('/[\r\n"<>,;:\\\\]+/', ' ', (string) $name);
+
+    return trim(preg_replace('/\s+/u', ' ', $name));
 }
 
 /**
