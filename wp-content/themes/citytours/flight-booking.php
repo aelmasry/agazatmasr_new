@@ -2,7 +2,8 @@
 /**
  * Template Name: Flight Inquiry Form
  *
- * Flight booking inquiry: passenger + trip details, saved in wp-admin
+ * Flight booking inquiry: trip (one-way / round-trip / multi-destination,
+ * optional flexible dates), contact and passenger breakdown, saved in wp-admin
  * (طلبات الطيران) and mailed to the company. Logic lives in inc/flight-inquiry/.
  *
  * @package citytours
@@ -28,6 +29,40 @@ $fi_today    = wp_date('Y-m-d');
 $fi_max_date = wp_date('Y-m-d', strtotime('+2 years'));
 $fi_page_id  = get_queried_object_id();
 $fi_content  = '';
+
+/**
+ * One multi-destination leg. $i is an int, or "__i__" for the JS <template>
+ * (where "__n__" becomes the 1-based number shown to the user).
+ */
+$fi_leg_row = static function ($i) use ($fi_today, $fi_max_date) {
+    $n = is_int($i) ? $i + 1 : '__n__';
+    $p = $i === 0 ? array('مثال: القاهرة', 'مثال: بوكيت') : ($i === 1 ? array('مثال: ماليزيا', 'مثال: القاهرة') : array('مدينة الإقلاع', 'مدينة الوصول'));
+    ?>
+    <div class="agz-fi-leg" data-leg="<?php echo esc_attr($i); ?>">
+        <h4 class="agz-fi-leg-title">الرحلة <?php echo esc_html($n); ?></h4>
+        <div class="row">
+            <div class="col-md-4 col-sm-4">
+                <div class="form-group" data-field="legs_<?php echo esc_attr($i); ?>_from">
+                    <label for="agz-fi-leg-<?php echo esc_attr($i); ?>-from">السفر من <span class="agz-fi-req" aria-hidden="true">*</span></label>
+                    <input type="text" class="form-control" id="agz-fi-leg-<?php echo esc_attr($i); ?>-from" name="legs[<?php echo esc_attr($i); ?>][from]" minlength="2" maxlength="100" placeholder="<?php echo esc_attr($p[0]); ?>">
+                </div>
+            </div>
+            <div class="col-md-4 col-sm-4">
+                <div class="form-group" data-field="legs_<?php echo esc_attr($i); ?>_to">
+                    <label for="agz-fi-leg-<?php echo esc_attr($i); ?>-to">الوجهة <span class="agz-fi-req" aria-hidden="true">*</span></label>
+                    <input type="text" class="form-control" id="agz-fi-leg-<?php echo esc_attr($i); ?>-to" name="legs[<?php echo esc_attr($i); ?>][to]" minlength="2" maxlength="100" placeholder="<?php echo esc_attr($p[1]); ?>">
+                </div>
+            </div>
+            <div class="col-md-4 col-sm-4">
+                <div class="form-group" data-field="legs_<?php echo esc_attr($i); ?>_date">
+                    <label for="agz-fi-leg-<?php echo esc_attr($i); ?>-date">تاريخ الرحلة <span class="agz-fi-req" aria-hidden="true">*</span></label>
+                    <input type="date" class="form-control agz-fi-date" id="agz-fi-leg-<?php echo esc_attr($i); ?>-date" name="legs[<?php echo esc_attr($i); ?>][date]" min="<?php echo esc_attr($fi_today); ?>" max="<?php echo esc_attr($fi_max_date); ?>" autocomplete="off" placeholder="YYYY-MM-DD">
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php
+};
 
 while (have_posts()) :
     the_post();
@@ -82,7 +117,80 @@ endwhile;
                 </div>
 
                 <div class="form_title">
-                    <h3><strong>1</strong>بيانات المسافر</h3>
+                    <h3><strong>1</strong>تفاصيل الرحلة</h3>
+                    <p>حدد نوع الرحلة ووجهتك ومواعيد السفر</p>
+                </div>
+                <div class="step">
+                    <fieldset class="form-group agz-fi-trip-type" data-field="trip_type">
+                        <legend class="agz-fi-legend">نوع الرحلة</legend>
+                        <?php foreach (agz_fi_trip_types() as $fi_value => $fi_label) : ?>
+                            <label class="agz-fi-choice">
+                                <input type="radio" name="trip_type" id="agz-fi-trip-<?php echo esc_attr($fi_value); ?>" value="<?php echo esc_attr($fi_value); ?>" <?php checked('round_trip', $fi_value); ?>>
+                                <?php echo esc_html($fi_label); ?>
+                            </label>
+                        <?php endforeach; ?>
+                    </fieldset>
+
+                    <!-- One-way / round-trip. Visibility per trip type is CSS (:has), so it works without JS. -->
+                    <div class="agz-fi-single">
+                        <div class="row">
+                            <div class="col-md-6 col-sm-6">
+                                <div class="form-group" data-field="departure">
+                                    <label for="agz-fi-departure">السفر من <span class="agz-fi-req" aria-hidden="true">*</span></label>
+                                    <input type="text" class="form-control" id="agz-fi-departure" name="departure" minlength="2" maxlength="100" placeholder="مثال: القاهرة">
+                                </div>
+                            </div>
+                            <div class="col-md-6 col-sm-6">
+                                <div class="form-group" data-field="destination">
+                                    <label for="agz-fi-destination">الوجهة <span class="agz-fi-req" aria-hidden="true">*</span></label>
+                                    <input type="text" class="form-control" id="agz-fi-destination" name="destination" minlength="2" maxlength="100" placeholder="مثال: جدة">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 col-sm-6">
+                                <div class="form-group" data-field="travel_date">
+                                    <label for="agz-fi-travel-date">تاريخ السفر <span class="agz-fi-req" aria-hidden="true">*</span></label>
+                                    <input type="date" class="form-control agz-fi-date" id="agz-fi-travel-date" name="travel_date" min="<?php echo esc_attr($fi_today); ?>" max="<?php echo esc_attr($fi_max_date); ?>" autocomplete="off" placeholder="YYYY-MM-DD">
+                                </div>
+                            </div>
+                            <div class="col-md-6 col-sm-6 agz-fi-return">
+                                <div class="form-group" data-field="return_date">
+                                    <label for="agz-fi-return-date">تاريخ العودة <span class="agz-fi-req" aria-hidden="true">*</span></label>
+                                    <input type="date" class="form-control agz-fi-date" id="agz-fi-return-date" name="return_date" min="<?php echo esc_attr($fi_today); ?>" max="<?php echo esc_attr($fi_max_date); ?>" autocomplete="off" placeholder="YYYY-MM-DD">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Multi-destination: every leg has its own origin, e.g. Cairo → Phuket, then Malaysia → Cairo. -->
+                    <div class="agz-fi-multi" data-max-legs="<?php echo (int) AGZ_FI_MAX_LEGS; ?>">
+                        <p class="agz-fi-hint">أضف كل رحلة بمدينة الإقلاع والوصول الخاصة بها، مثال: الذهاب من القاهرة إلى بوكيت والعودة من ماليزيا إلى القاهرة.</p>
+                        <div class="agz-fi-legs">
+                            <?php
+                            for ($fi_i = 0; $fi_i < AGZ_FI_MIN_LEGS; $fi_i++) {
+                                $fi_leg_row($fi_i);
+                            }
+                            ?>
+                        </div>
+                        <template id="agz-fi-leg-template"><?php $fi_leg_row('__i__'); ?></template>
+                        <div class="agz-fi-leg-actions">
+                            <button type="button" class="btn_1 outiline agz-fi-add-leg">+ إضافة رحلة</button>
+                            <button type="button" class="btn_1 outiline agz-fi-remove-leg" hidden>حذف آخر رحلة</button>
+                        </div>
+                    </div>
+
+                    <div class="form-group agz-fi-flex-dates" data-field="flexible_dates">
+                        <label class="agz-fi-choice">
+                            <input type="checkbox" name="flexible_dates" value="1" id="agz-fi-flexible-dates" aria-describedby="agz-fi-flexible-help">
+                            <strong>مواعيد مرنة</strong>
+                        </label>
+                        <small id="agz-fi-flexible-help" class="agz-fi-help">اختر هذا إذا كانت تواريخ السفر والعودة قابلة للتغيير، لنبحث لك عن أفضل سعر في أيام قريبة.</small>
+                    </div>
+                </div>
+
+                <div class="form_title">
+                    <h3><strong>2</strong>بيانات المسافر</h3>
                     <p>سنتواصل معك على الهاتف أو واتساب لتأكيد الحجز</p>
                 </div>
                 <div class="step">
@@ -107,60 +215,36 @@ endwhile;
                                 <input type="email" class="form-control text-right" dir="ltr" id="agz-fi-email" name="email" maxlength="100" autocomplete="email" placeholder="name@example.com">
                             </div>
                         </div>
-                        <div class="col-md-6 col-sm-6">
-                            <div class="form-group" data-field="passengers">
-                                <label for="agz-fi-passengers">عدد المسافرين <span class="agz-fi-req" aria-hidden="true">*</span></label>
-                                <input type="number" class="form-control" id="agz-fi-passengers" name="passengers" required min="1" max="<?php echo (int) AGZ_FI_MAX_PASSENGERS; ?>" step="1" value="1" inputmode="numeric">
-                            </div>
-                        </div>
                     </div>
                 </div>
 
                 <div class="form_title">
-                    <h3><strong>2</strong>تفاصيل الرحلة</h3>
-                    <p>حدد وجهتك ومواعيد السفر</p>
+                    <h3><strong>3</strong>عدد المسافرين</h3>
+                    <p>حدد عدد المسافرين حسب الفئة العمرية</p>
                 </div>
                 <div class="step">
-                    <fieldset class="form-group agz-fi-trip-type" data-field="trip_type">
-                        <legend class="agz-fi-legend">نوع الرحلة</legend>
-                        <?php foreach (agz_fi_trip_types() as $fi_value => $fi_label) : ?>
-                            <label class="agz-fi-choice">
-                                <input type="radio" name="trip_type" value="<?php echo esc_attr($fi_value); ?>" <?php checked('round_trip', $fi_value); ?>>
-                                <?php echo esc_html($fi_label); ?>
-                            </label>
+                    <div class="row agz-fi-pax" data-field="passengers">
+                        <?php foreach (agz_fi_passenger_types() as $fi_key => $fi_type) : ?>
+                            <div class="col-md-4 col-sm-4">
+                                <div class="form-group" data-field="<?php echo esc_attr($fi_key); ?>">
+                                    <label for="agz-fi-<?php echo esc_attr($fi_key); ?>">
+                                        <?php echo esc_html($fi_type['label']); ?>
+                                        <small class="agz-fi-age" id="agz-fi-<?php echo esc_attr($fi_key); ?>-age">(<?php echo esc_html($fi_type['age']); ?>)</small>
+                                    </label>
+                                    <div class="agz-fi-stepper">
+                                        <button type="button" class="agz-fi-step-btn" data-step="-1" aria-label="<?php echo esc_attr('إنقاص ' . $fi_type['label']); ?>">−</button>
+                                        <input type="number" class="form-control" id="agz-fi-<?php echo esc_attr($fi_key); ?>" name="<?php echo esc_attr($fi_key); ?>" required min="<?php echo (int) $fi_type['min']; ?>" max="<?php echo (int) AGZ_FI_MAX_PASSENGERS; ?>" step="1" value="<?php echo (int) $fi_type['min']; ?>" inputmode="numeric" aria-describedby="agz-fi-<?php echo esc_attr($fi_key); ?>-age">
+                                        <button type="button" class="agz-fi-step-btn" data-step="1" aria-label="<?php echo esc_attr('زيادة ' . $fi_type['label']); ?>">+</button>
+                                    </div>
+                                </div>
+                            </div>
                         <?php endforeach; ?>
-                    </fieldset>
-                    <div class="row">
-                        <div class="col-md-6 col-sm-6">
-                            <div class="form-group" data-field="departure">
-                                <label for="agz-fi-departure">السفر من <span class="agz-fi-req" aria-hidden="true">*</span></label>
-                                <input type="text" class="form-control" id="agz-fi-departure" name="departure" required minlength="2" maxlength="100" placeholder="مثال: القاهرة">
-                            </div>
-                        </div>
-                        <div class="col-md-6 col-sm-6">
-                            <div class="form-group" data-field="destination">
-                                <label for="agz-fi-destination">الوجهة <span class="agz-fi-req" aria-hidden="true">*</span></label>
-                                <input type="text" class="form-control" id="agz-fi-destination" name="destination" required minlength="2" maxlength="100" placeholder="مثال: جدة">
-                            </div>
-                        </div>
                     </div>
-                    <div class="row">
-                        <div class="col-md-6 col-sm-6">
-                            <div class="form-group" data-field="travel_date">
-                                <label for="agz-fi-travel-date">تاريخ السفر <span class="agz-fi-req" aria-hidden="true">*</span></label>
-                                <input type="date" class="form-control" id="agz-fi-travel-date" name="travel_date" required min="<?php echo esc_attr($fi_today); ?>" max="<?php echo esc_attr($fi_max_date); ?>" autocomplete="off" placeholder="YYYY-MM-DD">
-                            </div>
-                        </div>
-                        <div class="col-md-6 col-sm-6 agz-fi-return">
-                            <div class="form-group" data-field="return_date">
-                                <label for="agz-fi-return-date">تاريخ العودة <span class="agz-fi-req" aria-hidden="true">*</span></label>
-                                <input type="date" class="form-control" id="agz-fi-return-date" name="return_date" min="<?php echo esc_attr($fi_today); ?>" max="<?php echo esc_attr($fi_max_date); ?>" autocomplete="off" placeholder="YYYY-MM-DD">
-                            </div>
-                        </div>
-                    </div>
+                    <p class="agz-fi-help">رضيع واحد لكل مسافر بالغ. الحد الأقصى للطلب الواحد <?php echo (int) AGZ_FI_MAX_PASSENGERS; ?> مسافر.</p>
+
                     <div class="form-group" data-field="notes">
-                        <label for="agz-fi-notes">ملاحظات <small>(اختياري)</small></label>
-                        <textarea class="form-control" id="agz-fi-notes" name="notes" rows="4" maxlength="<?php echo (int) AGZ_FI_MAX_NOTES; ?>" placeholder="درجة السفر المفضلة، شركة طيران معينة، مرونة في المواعيد، أعمار الأطفال..."></textarea>
+                        <label for="agz-fi-notes">ملاحظات إضافية <small>(اختياري)</small></label>
+                        <textarea class="form-control" id="agz-fi-notes" name="notes" rows="4" maxlength="<?php echo (int) AGZ_FI_MAX_NOTES; ?>" placeholder="درجة السفر المفضلة، شركة طيران معينة، أعمار الأطفال..."></textarea>
                     </div>
                 </div>
 

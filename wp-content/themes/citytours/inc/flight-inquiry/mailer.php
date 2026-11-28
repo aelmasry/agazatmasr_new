@@ -90,7 +90,10 @@ function agz_fi_send_notification($post_id, array $data)
         $headers[] = sprintf('Reply-To: %s <%s>', agz_fi_header_name($data['full_name']), $data['email']);
     }
 
-    $subject = sprintf('طلب طيران جديد: %s ← %s — %s', $data['departure'], $data['destination'], $data['full_name']);
+    $subject = sprintf('طلب طيران جديد: %s — %s', agz_fi_route_summary($data), $data['full_name']);
+    if ('1' === $data['flexible_dates']) {
+        $subject .= ' (مواعيد مرنة)';
+    }
 
     return wp_mail($to, $subject, agz_fi_email_body($post_id, $data), $headers);
 }
@@ -100,15 +103,10 @@ function agz_fi_send_notification($post_id, array $data)
  */
 function agz_fi_email_body($post_id, array $data)
 {
-    $labels     = agz_fi_field_labels();
-    $trip_types = agz_fi_trip_types();
-
-    $values              = $data;
-    $values['trip_type'] = $trip_types[$data['trip_type']] ?? $data['trip_type'];
-
     $rows = '';
-    foreach ($labels as $key => $label) {
-        $value = isset($values[$key]) ? (string) $values[$key] : '';
+    foreach (agz_fi_display_rows($data) as $key => $row) {
+        $label = $row['label'];
+        $value = $row['value'];
         if ($value === '') {
             continue;
         }
@@ -124,6 +122,8 @@ function agz_fi_email_body($post_id, array $data)
             $cell = sprintf('<a href="mailto:%1$s" style="color:#e04f67;" dir="ltr">%2$s</a>', esc_attr($value), esc_html($value));
         } elseif ('notes' === $key) {
             $cell = nl2br(esc_html($value));
+        } elseif ('flexible_dates' === $key && '1' === $data['flexible_dates']) {
+            $cell = '<strong style="color:#0a4b78;">' . esc_html($value) . '</strong>';
         } else {
             $cell = esc_html($value);
         }

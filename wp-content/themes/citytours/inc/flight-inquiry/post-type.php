@@ -74,8 +74,7 @@ function agz_fi_register_post_type()
  */
 function agz_fi_get_inquiry($post_id)
 {
-    $fields = array_keys(agz_fi_field_labels());
-    $fields = array_merge($fields, array('status', 'admin_notes', 'mail_sent'));
+    $fields = array_merge(agz_fi_stored_fields(), array('status', 'admin_notes', 'mail_sent'));
 
     $data = array();
     foreach ($fields as $field) {
@@ -84,6 +83,19 @@ function agz_fi_get_inquiry($post_id)
 
     if (!array_key_exists($data['status'], agz_fi_statuses())) {
         $data['status'] = 'new';
+    }
+
+    // Only multi-destination inquiries store legs; keep the shape predictable.
+    $legs         = is_array($data['legs']) ? $data['legs'] : array();
+    $data['legs'] = array();
+    foreach ($legs as $leg) {
+        if (is_array($leg)) {
+            $data['legs'][] = array(
+                'from' => (string) ($leg['from'] ?? ''),
+                'to'   => (string) ($leg['to'] ?? ''),
+                'date' => (string) ($leg['date'] ?? ''),
+            );
+        }
     }
 
     return $data;
@@ -97,10 +109,14 @@ function agz_fi_get_inquiry($post_id)
  */
 function agz_fi_create_inquiry(array $data)
 {
-    $title = sprintf('%s — %s ← %s', $data['full_name'], $data['departure'], $data['destination']);
+    $title = sprintf('%s — %s', $data['full_name'], agz_fi_route_summary($data));
 
     $meta = array();
-    foreach (array_keys(agz_fi_field_labels()) as $field) {
+    foreach (agz_fi_stored_fields() as $field) {
+        // Skip empty legs so one-way/round-trip records carry no stray meta.
+        if ('legs' === $field && empty($data['legs'])) {
+            continue;
+        }
         $meta[AGZ_FI_META . $field] = $data[$field];
     }
     $meta[AGZ_FI_META . 'status'] = 'new';

@@ -49,11 +49,26 @@ function agz_fi_admin_column_content($column, $post_id)
             if (!empty($item['return_date'])) {
                 echo ' ← ' . esc_html($item['return_date']);
             }
-            echo '<br><small>' . esc_html($types[$item['trip_type']] ?? '') . '</small>';
+            echo '<br><small>' . esc_html($types[$item['trip_type']] ?? '');
+            if ('multi_city' === $item['trip_type'] && $item['legs']) {
+                echo esc_html(sprintf(' (%d رحلات)', count($item['legs'])));
+            }
+            echo '</small>';
+            if ('1' === $item['flexible_dates']) {
+                echo ' <span class="agz-fi-flexible">مواعيد مرنة</span>';
+            }
             break;
 
         case 'agz_passenger':
             echo (int) $item['passengers'];
+            if ($item['adults'] !== '') {
+                echo '<br><small>' . esc_html(sprintf(
+                    '%d بالغ · %d طفل · %d رضيع',
+                    (int) $item['adults'],
+                    (int) $item['children'],
+                    (int) $item['infants']
+                )) . '</small>';
+            }
             break;
 
         case 'agz_status':
@@ -143,23 +158,21 @@ function agz_fi_admin_meta_boxes()
 
 function agz_fi_admin_details_box($post)
 {
-    $item   = agz_fi_get_inquiry($post->ID);
-    $types  = agz_fi_trip_types();
-    $labels = agz_fi_field_labels();
+    $item = agz_fi_get_inquiry($post->ID);
 
     echo '<table class="widefat striped agz-fi-details"><tbody>';
-    foreach ($labels as $key => $label) {
-        echo '<tr><th scope="row">' . esc_html($label) . '</th><td>';
+    foreach (agz_fi_display_rows($item) as $key => $row) {
+        echo '<tr><th scope="row">' . esc_html($row['label']) . '</th><td>';
         if ('phone' === $key) {
-            agz_fi_admin_contact_links(array('phone' => $item['phone'], 'email' => ''));
-        } elseif ('email' === $key && $item['email'] !== '') {
-            printf('<a href="mailto:%1$s" dir="ltr">%2$s</a>', esc_attr($item['email']), esc_html($item['email']));
-        } elseif ('trip_type' === $key) {
-            echo esc_html($types[$item['trip_type']] ?? '');
+            agz_fi_admin_contact_links(array('phone' => $row['value'], 'email' => ''));
+        } elseif ('email' === $key && $row['value'] !== '') {
+            printf('<a href="mailto:%1$s" dir="ltr">%2$s</a>', esc_attr($row['value']), esc_html($row['value']));
         } elseif ('notes' === $key) {
-            echo nl2br(esc_html($item['notes']));
+            echo nl2br(esc_html($row['value']));
+        } elseif ('flexible_dates' === $key && '1' === $item['flexible_dates']) {
+            echo '<span class="agz-fi-flexible">' . esc_html($row['value']) . '</span>';
         } else {
-            echo esc_html((string) $item[$key]);
+            echo esc_html($row['value']);
         }
         echo '</td></tr>';
     }
@@ -230,7 +243,8 @@ function agz_fi_admin_styles()
         .agz-fi-status-closed { background:#e5e5e5; color:#555; }
         .agz-fi-mail-failed { color:#b32d2e; }
         .agz-fi-details th { width:30%; font-weight:600; }
-        .column-agz_passenger { width:90px; }
+        .agz-fi-flexible { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; background:#e0f0ff; color:#0a4b78; }
+        .column-agz_passenger { width:150px; }
     </style>
     <?php
 }

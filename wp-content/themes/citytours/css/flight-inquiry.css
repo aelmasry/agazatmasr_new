@@ -52,13 +52,141 @@
 }
 
 /* Dates are typed/stored as YYYY-MM-DD; keep them aligned with the RTL form. */
-.agz-fi-form input[name="travel_date"],
-.agz-fi-form input[name="return_date"] {
+.agz-fi-form .agz-fi-date {
     text-align: right;
 }
 
-.agz-fi-return[hidden] {
+/*
+ * Route blocks per trip type. Pure CSS so the form also works without JS;
+ * JS additionally disables the hidden block's inputs so they are not sent.
+ */
+.agz-fi-multi {
+    display: none;
+}
+
+.agz-fi-form:has(#agz-fi-trip-multi_city:checked) .agz-fi-multi {
+    display: block;
+}
+
+.agz-fi-form:has(#agz-fi-trip-multi_city:checked) .agz-fi-single,
+.agz-fi-form:has(#agz-fi-trip-one_way:checked) .agz-fi-return {
+    display: none;
+}
+
+/* Browsers without :has() show both blocks; the selected trip type decides server-side. */
+@supports not selector(:has(*)) {
+    .agz-fi-multi {
+        display: block;
+    }
+}
+
+.agz-fi-hint,
+.agz-fi-help {
+    display: block;
+    color: #777;
+    font-size: 12px;
+}
+
+.agz-fi-hint {
+    margin-bottom: 15px;
+}
+
+.agz-fi-leg {
+    padding: 12px 15px 0;
+    margin-bottom: 15px;
+    border: 1px solid #ededed;
+    border-radius: 4px;
+    background: #fafafa;
+}
+
+.agz-fi-leg-title {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #e04f67;
+}
+
+/* Adding/removing legs needs JS; without it the two default legs remain. */
+.agz-fi-leg-actions {
+    display: none;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+}
+
+.agz-fi-js .agz-fi-leg-actions {
+    display: flex;
+}
+
+.agz-fi-leg-actions [hidden] {
     display: none !important;
+}
+
+.agz-fi-flex-dates {
+    margin-top: 5px;
+}
+
+.agz-fi-flex-dates .agz-fi-choice {
+    min-height: 0;
+    margin-bottom: 2px;
+}
+
+/* Passenger counters */
+.agz-fi-age {
+    display: block;
+    margin-top: 2px;
+    color: #777;
+    font-weight: 400;
+}
+
+.agz-fi-stepper {
+    display: flex;
+    align-items: stretch;
+}
+
+.agz-fi-stepper .form-control {
+    text-align: center;
+    -moz-appearance: textfield;
+}
+
+.agz-fi-stepper .form-control::-webkit-inner-spin-button,
+.agz-fi-stepper .form-control::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+/* Steppers need JS; without it the number input works on its own. */
+.agz-fi-step-btn {
+    display: none;
+    flex: 0 0 44px;
+    min-height: 44px;
+    border: 1px solid #ddd;
+    background: #f7f7f7;
+    color: #333;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.agz-fi-js .agz-fi-step-btn {
+    display: block;
+}
+
+.agz-fi-step-btn:hover,
+.agz-fi-step-btn:focus-visible {
+    background: #e04f67;
+    border-color: #e04f67;
+    color: #fff;
+}
+
+.agz-fi-js .agz-fi-stepper .form-control {
+    border-radius: 0;
+    height: auto;
+}
+
+.agz-fi-pax > .agz-fi-error {
+    clear: both;
+    padding: 0 15px;
 }
 
 .agz-fi-error {
