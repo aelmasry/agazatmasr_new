@@ -144,20 +144,19 @@ function mysqlfix()
 
 function custom_login_redirect($redirect_to, $request, $user)
 {
-    // Modify the redirection logic based on your requirements
     if (is_wp_error($user)) {
-        return $redirect_to; // If login fails, stay on the same page
+        return $redirect_to;
     }
 
     if (user_can($user, 'administrator')) {
-        // Redirect admin users to a specific page
-        $redirect_to = home_url('/dashboard'); // Change '/dashboard' to your desired URL
+        // Keep a requested destination (for example, an admin page that sent
+        // the user to sign in), while retaining the existing fallback.
+        return $redirect_to
+            ? wp_validate_redirect($redirect_to, home_url('/dashboard'))
+            : home_url('/dashboard');
     } else {
-        // Redirect other users to a different page
-        $redirect_to = home_url(); // Change to your preferred URL
+        return home_url();
     }
-
-    return $redirect_to;
 }
 
 add_filter('login_redirect', 'custom_login_redirect', 10, 3);

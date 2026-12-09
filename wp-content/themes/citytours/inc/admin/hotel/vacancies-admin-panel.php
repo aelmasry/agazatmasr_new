@@ -153,8 +153,21 @@ if (!class_exists('CT_Hotel_Vacancy_List_Table')) :
             $this->_column_headers = array($columns, $hidden, $sortable);
             $this->process_bulk_action();
 
-            $orderby = (!empty($_REQUEST['orderby']) ) ? sanitize_sql_orderby($_REQUEST['orderby']) : 'id'; //If no sort, default to title
-            $order = (!empty($_REQUEST['order']) ) ? sanitize_text_field($_REQUEST['order']) : 'desc'; //If no order, default to desc
+            $sortable_orderby = array(
+                'id' => 'CT_Vacancies.id',
+                'date_from' => 'CT_Vacancies.date_from',
+                'date_to' => 'CT_Vacancies.date_to',
+                'hotel_name' => 'hotel_name',
+                'room_type_name' => 'room_type_name',
+                'rooms' => 'CT_Vacancies.rooms',
+                'price_per_room' => 'CT_Vacancies.price_per_room',
+                'price_per_person' => 'CT_Vacancies.price_per_person',
+                'active' => 'CT_Vacancies.active',
+            );
+            $requested_orderby = isset($_REQUEST['orderby']) ? sanitize_key($_REQUEST['orderby']) : 'id';
+            $orderby = isset($sortable_orderby[$requested_orderby]) ? $sortable_orderby[$requested_orderby] : $sortable_orderby['id'];
+            $requested_order = isset($_REQUEST['order']) ? strtoupper(sanitize_text_field($_REQUEST['order'])) : 'DESC';
+            $order = in_array($requested_order, array('ASC', 'DESC'), true) ? $requested_order : 'DESC';
             $current_page = $this->get_pagenum();
             $post_table_name = $wpdb->prefix . 'posts';
 
