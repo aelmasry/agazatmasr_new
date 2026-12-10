@@ -1031,11 +1031,11 @@ if (!function_exists('ct_enqueue_scripts'))
 
         if (!empty($ct_options['tour_map_icon']))
         {
-            wp_localize_script('ct_script_map', 'tour_icon', $ct_options['tour_map_icon']);
+            wp_add_inline_script('ct_script_map', 'var tour_icon = ' . wp_json_encode($ct_options['tour_map_icon']) . ';', 'before');
         }
         if (!empty($ct_options['hotel_map_icon']))
         {
-            wp_localize_script('ct_script_map', 'hotel_icon', $ct_options['hotel_map_icon']);
+            wp_add_inline_script('ct_script_map', 'var hotel_icon = ' . wp_json_encode($ct_options['hotel_map_icon']) . ';', 'before');
         }
 
         wp_register_script('ct_script_modernizr', CT_TEMPLATE_DIRECTORY_URI . '/js/modernizr' . $suffix . '.js', array(), '', true);

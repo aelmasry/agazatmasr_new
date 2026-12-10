@@ -1,13 +1,50 @@
+# WordPress - ignore core, configuration, uploads, logs, vendor plugins/themes.
+# https://github.com/github/gitignore/blob/main/WordPress.gitignore
+
+# Core
+/wp-admin/
+/wp-includes/
+/index.php
+/license.txt
+/readme.html
+/wp-*.php
+/xmlrpc.php
+
+# Configuration & secrets
 wp-config.php
+
+# Generated / runtime content
 wp-content/uploads/
 wp-content/cache/
 wp-content/upgrade/
+wp-content/upgrade-temp-backup/
 wp-content/debug.log
+wp-content/index.php
 *.log
+.DS_Store
+
+# Languages (WP core + plugin/theme packs); re-include active theme locales below
+wp-content/languages/
+
+# Plugins & themes (vendor); re-include custom code below
 wp-content/plugins/**
 wp-content/themes/**
 
+# Active theme
 !wp-content/themes/citytours/
-# Re-include every file in the active theme. Without the /** line, new theme
-# files stay ignored by wp-content/themes/** (e.g. inc/frontend/hero-slider.php).
 !wp-content/themes/citytours/**
+
+# Custom plugins
+!wp-content/plugins/agazat-code/
+!wp-content/plugins/agazat-code/**
+!wp-content/plugins/ct-booking/
+!wp-content/plugins/ct-booking/**
+!wp-content/plugins/social-media-orders/
+!wp-content/plugins/social-media-orders/**
+!wp-content/plugins/spam-users-filter/
+!wp-content/plugins/spam-users-filter/**
+
+# Active theme translations
+!wp-content/languages/themes/
+!wp-content/languages/themes/citytours-ar.mo
+!wp-content/languages/themes/citytours-ar.po

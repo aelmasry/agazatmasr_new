@@ -130,7 +130,7 @@ class CT_Admin_Page
     public function enqueue_scripts()
     {
         wp_enqueue_script('ct_demo_importer_js', CT_TEMPLATE_DIRECTORY_URI . '/js/admin/demo_importer.js');
-        wp_localize_script('ct_demo_importer_js', 'ajaxurl', admin_url('admin-ajax.php'));
+        wp_add_inline_script('ct_demo_importer_js', 'var ajaxurl = ' . wp_json_encode(admin_url('admin-ajax.php')) . ';', 'before');
     }
 
 

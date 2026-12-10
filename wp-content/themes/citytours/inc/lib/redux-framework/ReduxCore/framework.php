@@ -184,6 +184,12 @@
             public $lang = "";
             public $dev_mode_forced = false;
             public $reload_fields = array();
+            public $old_opt_name = null;
+            public $transients = null;
+            public $transients_check = null;
+            public $apiHasRun = null;
+            public $field_types = array();
+            public $field_head = array();
 
             /**
              * Class Constructor. Defines the args for the theme options class

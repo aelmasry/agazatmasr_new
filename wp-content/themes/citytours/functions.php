@@ -25,9 +25,6 @@ define('CT_MODE', 'dev');
 if (!class_exists('ReduxFramework')) {
     require_once(CT_INC_DIR . '/lib/redux-framework/ReduxCore/framework.php');
 }
-if (!isset($redux_demo)) {
-    require_once(CT_INC_DIR . '/lib/redux-framework/config.php');
-}
 
 // WooCommerce Integration
 require_once(CT_INC_DIR . '/woocommerce/woocommerce.php');
@@ -53,7 +50,18 @@ require_once(CT_INC_DIR . '/flight-inquiry/bootstrap.php');
 // require_once(CT_INC_DIR . '/core/model.php');
 require_once('utility-functions.php');
 // Translation
-load_theme_textdomain('citytours', get_template_directory() . '/languages');
+function ct_load_textdomain() {
+    load_theme_textdomain('citytours', get_template_directory() . '/languages');
+}
+add_action('after_setup_theme', 'ct_load_textdomain', 1);
+
+function ct_load_redux_config() {
+    global $redux_demo;
+    if (!isset($redux_demo)) {
+        require_once(CT_INC_DIR . '/lib/redux-framework/config.php');
+    }
+}
+add_action('after_setup_theme', 'ct_load_redux_config', 5);
 
 //theme supports
 add_theme_support('automatic-feed-links');
