@@ -199,6 +199,43 @@ function ct_skip_background_revslider_requests($preempt, $parsed_args, $url)
 }
 add_filter('pre_http_request', 'ct_skip_background_revslider_requests', 10, 3);
 
+/**
+ * WPBakery still hooks the deprecated print_head_scripts filter (WP 7.2).
+ * That floods debug.log on every front-end page. Remount those callbacks on
+ * wp_head so custom header JS still prints without the deprecation notice.
+ */
+function ct_fix_js_composer_print_head_scripts_hooks()
+{
+    if (!class_exists('Vc_Custom_Js_Module')) {
+        return;
+    }
+
+    global $wp_filter;
+    $print_head_hook = $wp_filter['print_head_scripts'] ?? null;
+    if (!$print_head_hook instanceof WP_Hook) {
+        return;
+    }
+
+    foreach ($print_head_hook->callbacks as $priority => $callbacks) {
+        foreach ($callbacks as $callback) {
+            $fn = $callback['function'];
+            if (!is_array($fn) || !($fn[0] instanceof Vc_Custom_Js_Module)) {
+                continue;
+            }
+
+            remove_filter('print_head_scripts', $fn, (int) $priority);
+            add_action(
+                'wp_head',
+                static function () use ($fn) {
+                    call_user_func($fn, true);
+                },
+                (int) $priority
+            );
+        }
+    }
+}
+add_action('vc_build_page', 'ct_fix_js_composer_print_head_scripts_hooks', 20);
+
 function enqueue_hotel_js()
 {
     if (is_archive() && is_post_type_archive('hotel'))

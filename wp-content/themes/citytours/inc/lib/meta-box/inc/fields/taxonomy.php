@@ -116,7 +116,9 @@ class RWMB_Taxonomy_Field extends RWMB_Object_Choice_Field
 	public static function meta( $post_id, $saved, $field )
 	{
 		$meta = get_the_terms( $post_id, $field['taxonomy'] );
-		$meta = (array) $meta;
+		if ( is_wp_error( $meta ) || empty( $meta ) ) {
+			return array();
+		}
 		$meta = wp_list_pluck( $meta, 'term_id' );
 
 		return $meta;

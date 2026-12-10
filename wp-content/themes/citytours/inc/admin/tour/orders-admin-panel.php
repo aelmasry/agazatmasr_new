@@ -136,7 +136,7 @@ if (!class_exists('CT_Tour_Order_List_Table')) :
             if (isset($_POST['_wpnonce']) && !empty($_POST['_wpnonce']))
             {
 
-                $nonce = filter_input(INPUT_POST, '_wpnonce', FILTER_SANITIZE_STRING);
+                $nonce = isset($_POST['_wpnonce']) ? sanitize_text_field(wp_unslash($_POST['_wpnonce'])) : '';
                 $action = 'bulk-' . $this->_args['plural'];
 
                 if (!wp_verify_nonce($nonce, $action))
@@ -145,7 +145,12 @@ if (!class_exists('CT_Tour_Order_List_Table')) :
 
             if ('bulk_delete' === $this->current_action())
             {
-                $selected_ids = $_GET[$this->_args['singular']];
+                $selected_ids = isset($_REQUEST[$this->_args['singular']]) ? (array) $_REQUEST[$this->_args['singular']] : array();
+                $selected_ids = array_map('absint', $selected_ids);
+                $selected_ids = array_filter($selected_ids);
+                if (!$selected_ids) {
+                    return;
+                }
                 $how_many = count($selected_ids);
                 $placeholders = array_fill(0, $how_many, '%d');
                 $format = implode(', ', $placeholders);
@@ -170,10 +175,16 @@ if (!class_exists('CT_Tour_Order_List_Table')) :
                 }
 
                 $wpdb->query($wpdb->prepare($sql, $selected_ids));
-                // wp_redirect( admin_url( 'edit.php?post_type=tour&page=tour_orders&bulk_delete=true&items=' . $how_many) );
+                wp_redirect(admin_url('edit.php?post_type=tour&page=tour_orders&bulk_delete=true&items=' . $how_many));
+                exit;
             } elseif ('bulk_mark_new' === $this->current_action() || 'bulk_mark_confirmed' === $this->current_action() || 'bulk_mark_cancelled' === $this->current_action())
             {
-                $selected_ids = $_GET[$this->_args['singular']];
+                $selected_ids = isset($_REQUEST[$this->_args['singular']]) ? (array) $_REQUEST[$this->_args['singular']] : array();
+                $selected_ids = array_map('absint', $selected_ids);
+                $selected_ids = array_filter($selected_ids);
+                if (!$selected_ids) {
+                    return;
+                }
                 $how_many = count($selected_ids);
                 $placeholders = array_fill(0, $how_many, '%d');
                 $format = implode(', ', $placeholders);
@@ -206,6 +217,7 @@ if (!class_exists('CT_Tour_Order_List_Table')) :
                 }
                 $wpdb->query($wpdb->prepare($sql, $selected_ids));
                 wp_redirect(admin_url('edit.php?post_type=tour&page=tour_orders&bulk_update=true&items=' . $how_many));
+                exit;
             }
         }
 

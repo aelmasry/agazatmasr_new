@@ -301,6 +301,23 @@ if(!function_exists('register_countries_taxonomy')) {
         register_taxonomy( 'state', array( 'post' ), $args );
     }
 }
+if (!function_exists('ct_map_visa_terms_by_id'))
+{
+    function ct_map_visa_terms_by_id($terms)
+    {
+        if (is_wp_error($terms) || empty($terms)) {
+            return array();
+        }
+
+        $object_terms = array();
+        foreach ($terms as $term) {
+            $object_terms[$term->term_id] = $term->name;
+        }
+
+        return $object_terms;
+    }
+}
+
 /*
  * Register room types meta box on hotel page
  */
@@ -309,12 +326,7 @@ if (!function_exists('ct_get_visa_category'))
 
     function ct_get_visa_category()
     {
-        $terms = get_terms('visa-category', array('hide_empty' => 0, 'parent'=> 0));
-        foreach($terms as $term) {
-            $object_terms[$term->term_id] = $term->name;
-        }
-
-        return  $object_terms;
+        return ct_map_visa_terms_by_id(get_terms('visa-category', array('hide_empty' => 0, 'parent' => 0)));
     }
 
 }
@@ -329,13 +341,8 @@ if (!function_exists('ct_get_city_visa'))
         // Ensure we have a post ID
         $post_id = isset($_GET['post']) ? $_GET['post'] : (isset($_POST['post_ID']) ? $_POST['post_ID'] : null);
 
-        $tour_type = get_post_meta($post_id,'_visa_category',TRUE);
+        $tour_type = get_post_meta($post_id, '_visa_category', true);
 
-        $terms = get_terms('visa-category', array('hide_empty' => 0, 'parent' => $tour_type));
-        foreach($terms as $term) {
-            $object_terms[$term->term_id] = $term->name;
-        }
-
-        return  $object_terms;
+        return ct_map_visa_terms_by_id(get_terms('visa-category', array('hide_empty' => 0, 'parent' => $tour_type)));
     }
 }

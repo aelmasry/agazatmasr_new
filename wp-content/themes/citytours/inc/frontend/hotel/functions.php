@@ -1560,11 +1560,12 @@ if (!function_exists('ct_get_hotel_list'))
             'add_args' => $_REQUEST,
         );
 
-        $pagination = paginate_links($args);
-        $pagination = str_replace("<ul class='page-numbers'>", '<ul class="pagination">', $pagination);
-        $pagination = str_replace('page-numbers', '', $pagination);
-
-        echo $pagination;
+        $pagination = paginate_links($args) ?? '';
+        if ($pagination) {
+            $pagination = str_replace("<ul class='page-numbers'>", '<ul class="pagination">', $pagination);
+            $pagination = str_replace('page-numbers', '', $pagination);
+            echo $pagination;
+        }
         ?>
         </div>
         <!-- end pagination-->

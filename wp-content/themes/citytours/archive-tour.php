@@ -352,11 +352,12 @@ if (!empty($header_img_scr)) {
                                 'add_args' => $_GET,
                             );
 
-                            $pagination = paginate_links($args);
-                            $pagination = str_replace("<ul class='page-numbers'>", '<ul class="pagination">', $pagination);
-                            $pagination = str_replace('page-numbers', '', $pagination);
-
-                            echo $pagination;
+                            $pagination = paginate_links($args) ?? '';
+                            if ($pagination) {
+                                $pagination = str_replace("<ul class='page-numbers'>", '<ul class="pagination">', $pagination);
+                                $pagination = str_replace('page-numbers', '', $pagination);
+                                echo $pagination;
+                            }
                             ?>
                         </div><!-- end pagination-->
                     </div><!-- End row -->

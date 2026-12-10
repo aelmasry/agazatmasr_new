@@ -129,7 +129,7 @@ if (!class_exists('CT_Hotel_Order_List_Table')) :
 
             if (isset($_POST['_wpnonce']) && !empty($_POST['_wpnonce'])) {
 
-                $nonce = filter_input(INPUT_POST, '_wpnonce', FILTER_SANITIZE_STRING);
+                $nonce = isset($_POST['_wpnonce']) ? sanitize_text_field(wp_unslash($_POST['_wpnonce'])) : '';
                 $action = 'bulk-' . $this->_args['plural'];
 
                 if (!wp_verify_nonce($nonce, $action))
@@ -137,7 +137,12 @@ if (!class_exists('CT_Hotel_Order_List_Table')) :
             }
 
             if ('bulk_delete' === $this->current_action()) {
-                $selected_ids = $_GET[$this->_args['singular']];
+                $selected_ids = isset($_REQUEST[$this->_args['singular']]) ? (array) $_REQUEST[$this->_args['singular']] : array();
+                $selected_ids = array_map('absint', $selected_ids);
+                $selected_ids = array_filter($selected_ids);
+                if (!$selected_ids) {
+                    return;
+                }
                 $how_many = count($selected_ids);
                 $placeholders = array_fill(0, $how_many, '%d');
                 $format = implode(', ', $placeholders);
@@ -162,8 +167,14 @@ if (!class_exists('CT_Hotel_Order_List_Table')) :
 
                 $wpdb->query($wpdb->prepare($sql, $selected_ids));
                 wp_redirect(admin_url('edit.php?post_type=hotel&page=orders&bulk_delete=true&items=' . $how_many));
+                exit;
             } elseif ('bulk_mark_new' === $this->current_action() || 'bulk_mark_confirmed' === $this->current_action() || 'bulk_mark_cancelled' === $this->current_action()) {
-                $selected_ids = $_GET[$this->_args['singular']];
+                $selected_ids = isset($_REQUEST[$this->_args['singular']]) ? (array) $_REQUEST[$this->_args['singular']] : array();
+                $selected_ids = array_map('absint', $selected_ids);
+                $selected_ids = array_filter($selected_ids);
+                if (!$selected_ids) {
+                    return;
+                }
                 $how_many = count($selected_ids);
                 $placeholders = array_fill(0, $how_many, '%d');
                 $format = implode(', ', $placeholders);
@@ -193,6 +204,7 @@ if (!class_exists('CT_Hotel_Order_List_Table')) :
                 }
                 $wpdb->query($wpdb->prepare($sql, $selected_ids));
                 wp_redirect(admin_url('edit.php?post_type=hotel&page=orders&bulk_update=true&items=' . $how_many));
+                exit;
             }
         }
 
@@ -223,24 +235,37 @@ if (!class_exists('CT_Hotel_Order_List_Table')) :
                 $where .= " AND CT_Orders.date_to = '" . esc_sql($_REQUEST['date_to']) . "'";
             if (!empty($_REQUEST['booking_no']))
                 $where .= " AND CT_Orders.booking_no = '" . esc_sql($_REQUEST['booking_no']) . "'";
-            if (isset($_REQUEST['status']))
+            if (isset($_REQUEST['status']) && $_REQUEST['status'] !== '')
                 $where .= " AND CT_Orders.status = '" . esc_sql($_REQUEST['status']) . "'";
             if (!current_user_can('ct_hotel_order')) {
                 $where .= " AND hotel.post_author = '" . get_current_user_id() . "' ";
             }
-            if(!current_user_can('administrator') && current_user_can('operator')) {
+
+            $has_operator_id = (bool) $wpdb->get_var($wpdb->prepare(
+                'SHOW COLUMNS FROM `' . esc_sql(CT_ORDER_TABLE) . '` LIKE %s',
+                'operator_id'
+            ));
+
+            if ($has_operator_id && !current_user_can('administrator') && current_user_can('operator')) {
                 $where .= " AND CT_Orders.operator_id = '" . get_current_user_id() . "' ";
             }
 
-            if (current_user_can('administrator') && !empty($_REQUEST['userid'])) {
+            if ($has_operator_id && current_user_can('administrator') && !empty($_REQUEST['userid'])) {
                 $where .= " AND CT_Orders.operator_id = '" . esc_sql($_REQUEST['userid']) . "' ";
             }
-            
-            $sql = sprintf('SELECT CT_Orders.*, hotel.ID as post_id, hotel.post_title as hotel_name, operator.display_name AS operatorName FROM %1$s as CT_Orders
+
+            if ($has_operator_id) {
+                $sql = sprintf('SELECT CT_Orders.*, hotel.ID as post_id, hotel.post_title as hotel_name, operator.display_name AS operatorName FROM %1$s as CT_Orders
 						INNER JOIN %2$s as hotel ON CT_Orders.post_id=hotel.ID
 						LEFT JOIN %3$s AS operator ON CT_Orders.operator_id = operator.ID
 						WHERE ' . $where . ' ORDER BY %4$s %5$s
 						LIMIT %6$s, %7$s', CT_ORDER_TABLE, $post_table_name, $user_table_name, $orderby, $order, $per_page * ( $current_page - 1 ), $per_page);
+            } else {
+                $sql = sprintf('SELECT CT_Orders.*, hotel.ID as post_id, hotel.post_title as hotel_name, NULL AS operatorName FROM %1$s as CT_Orders
+						INNER JOIN %2$s as hotel ON CT_Orders.post_id=hotel.ID
+						WHERE ' . $where . ' ORDER BY %3$s %4$s
+						LIMIT %5$s, %6$s', CT_ORDER_TABLE, $post_table_name, $orderby, $order, $per_page * ( $current_page - 1 ), $per_page);
+            }
             $data = $wpdb->get_results($sql, ARRAY_A);
 
             $sql = sprintf('SELECT COUNT(*) FROM %1$s as CT_Orders INNER JOIN %2$s as hotel ON CT_Orders.post_id=hotel.ID WHERE %3$s', CT_ORDER_TABLE, $post_table_name, $where);
@@ -313,9 +338,12 @@ if (!function_exists('ct_hotel_order_render_list_page')) {
         <?php
         $args = array(
             'post_type' => 'hotel',
-            'posts_per_page' => -1,
+            'posts_per_page' => 200,
             'orderby' => 'title',
-            'order' => 'ASC'
+            'order' => 'ASC',
+            'no_found_rows' => true,
+            'update_post_meta_cache' => false,
+            'update_post_term_cache' => false,
         );
         
         if (!current_user_can('manage_options') ) {
