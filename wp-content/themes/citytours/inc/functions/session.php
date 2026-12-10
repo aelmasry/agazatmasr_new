@@ -151,9 +151,24 @@ add_action('template_redirect', 'ct_maybe_start_frontend_session', 0);
  */
 function ct_maybe_start_backend_session()
 {
-    if (ct_request_needs_session()) {
+    // Only cart AJAX actions need a session inside wp-admin. Standard admin
+    // and login requests should not acquire a PHP session lock.
+    if (wp_doing_ajax()) {
+        $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+        if (!in_array($action, ct_session_ajax_actions(), true)) {
+            return;
+        }
+
         ct_session_start();
     }
 }
 add_action('admin_init', 'ct_maybe_start_backend_session', 0);
-add_action('login_init', 'ct_maybe_start_backend_session', 0);
+
+function ct_maybe_start_login_session()
+{
+    $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+    if ('register' === $action) {
+        ct_session_start();
+    }
+}
+add_action('login_init', 'ct_maybe_start_login_session', 0);

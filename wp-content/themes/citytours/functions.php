@@ -161,6 +161,36 @@ function custom_login_redirect($redirect_to, $request, $user)
 
 add_filter('login_redirect', 'custom_login_redirect', 10, 3);
 
+/**
+ * Keep the legacy Slider Revolution updater from blocking ordinary admin
+ * screens while it retries remote requests to ThemePunch servers.
+ */
+function ct_skip_background_revslider_requests($preempt, $parsed_args, $url)
+{
+    if (false !== $preempt || !is_admin() || wp_doing_ajax() || wp_doing_cron()) {
+        return $preempt;
+    }
+
+    $host = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
+    if (!preg_match('/^(updates|templates|library)\.themepunch(?:-ext-[a-z0-9]+)?\.tools$/', $host)) {
+        return $preempt;
+    }
+
+    $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+    $is_revslider_screen = 0 === strpos($page, 'revslider');
+    $is_manual_request = !empty($_GET['checkforupdates'])
+        || !empty($_GET['rs_refresh_server'])
+        || isset($_REQUEST['update_shop'])
+        || isset($_REQUEST['update_object_library']);
+
+    if ($is_revslider_screen || $is_manual_request) {
+        return $preempt;
+    }
+
+    return new WP_Error('ct_revslider_request_skipped', 'Skipped background Slider Revolution request on a non-Slider admin screen.');
+}
+add_filter('pre_http_request', 'ct_skip_background_revslider_requests', 10, 3);
+
 function enqueue_hotel_js()
 {
     if (is_archive() && is_post_type_archive('hotel'))

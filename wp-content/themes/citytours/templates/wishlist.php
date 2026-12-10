@@ -45,8 +45,9 @@ if (is_array($wishlist) || $wishlist instanceof Countable) {
     error_log('Error: $items is not countable in wishlist.php');
 }
 
-$header_img_scr = ct_get_header_image_src('tour');
-$header_img_height = ct_get_header_image_height( $post_id );
+$wishlist_page_id = get_queried_object_id();
+$header_img_scr = ct_get_header_image_src($wishlist_page_id);
+$header_img_height = ct_get_header_image_height($wishlist_page_id);
 if ( ! empty( $header_img_scr ) ) {
 	$header_content = '';
 	if ( ! empty( $ct_options['tour_header_content'] ) ) $header_content = $ct_options['tour_header_content'];

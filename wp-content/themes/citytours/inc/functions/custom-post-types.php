@@ -76,7 +76,12 @@ if ( ! function_exists( 'register_visa_post_type' ) )
         }
 
         register_post_type('visa', $args);
-        flush_rewrite_rules(false);
+
+        $visa_slug = isset($args['rewrite']['slug']) ? $args['rewrite']['slug'] : 'visa';
+        if (get_option('ct_visa_rewrite_slug') !== $visa_slug) {
+            flush_rewrite_rules(false);
+            update_option('ct_visa_rewrite_slug', $visa_slug);
+        }
     }
 }
 
