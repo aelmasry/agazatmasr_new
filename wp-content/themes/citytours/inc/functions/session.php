@@ -86,6 +86,13 @@ function ct_session_start()
  */
 function ct_request_needs_session()
 {
+    // AJAX is decided by action only: most admin-ajax calls (including WP
+    // Heartbeat and anonymous front-end lookups) must not lock a PHP session.
+    if (wp_doing_ajax()) {
+        $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+        return in_array($action, ct_session_ajax_actions(), true);
+    }
+
     // Keep an existing session (e.g. a cart started on a previous request).
     if (isset($_COOKIE[session_name()])) {
         return true;
@@ -93,12 +100,6 @@ function ct_request_needs_session()
 
     if (is_user_logged_in()) {
         return true;
-    }
-
-    // AJAX is decided by action only: most admin-ajax calls are anonymous POSTs.
-    if (wp_doing_ajax()) {
-        $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
-        return in_array($action, ct_session_ajax_actions(), true);
     }
 
     if (isset($_SERVER['REQUEST_METHOD']) && 'POST' === $_SERVER['REQUEST_METHOD']) {
@@ -151,9 +152,30 @@ add_action('template_redirect', 'ct_maybe_start_frontend_session', 0);
  */
 function ct_maybe_start_backend_session()
 {
-    if (ct_request_needs_session()) {
+    // Regular wp-admin requests do not use the theme's PHP session. Starting
+    // one for every logged-in user can interfere with admin requests and
+    // needlessly holds the session lock. Only cart AJAX actions need it here.
+    if (wp_doing_ajax()) {
+        $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+        if (!in_array($action, ct_session_ajax_actions(), true)) {
+            return;
+        }
+
         ct_session_start();
     }
 }
 add_action('admin_init', 'ct_maybe_start_backend_session', 0);
-add_action('login_init', 'ct_maybe_start_backend_session', 0);
+
+/**
+ * wp-login.php only uses $_SESSION for the registration CAPTCHA flow
+ * (action=register). Standard sign-in must not start a PHP session or hold a
+ * session lock across the post-login redirect into wp-admin.
+ */
+function ct_maybe_start_login_session()
+{
+    $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+    if ('register' === $action) {
+        ct_session_start();
+    }
+}
+add_action('login_init', 'ct_maybe_start_login_session', 0);

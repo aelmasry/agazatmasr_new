@@ -96,7 +96,6 @@ class CT_Booking
         }
 
         register_post_type('hotel', $args);
-        flush_rewrite_rules(false);
     }
 
     /*
@@ -269,7 +268,6 @@ class CT_Booking
         }
 
         register_post_type('tour', $args);
-        flush_rewrite_rules(false);
     }
 
     /*
@@ -472,6 +470,18 @@ class CT_Booking
             $this->register_tour_type_taxonomy();
             // $this->register_tour_district_taxonomy();
             $this->register_tour_facility_taxonomy();
+        }
+
+        $rewrite_signature = md5(wp_json_encode(array(
+            'disable_hotel'   => !empty($ct_options['disable_hotel']),
+            'hotel_permalink' => isset($ct_options['hotel_permalink']) ? $ct_options['hotel_permalink'] : '',
+            'disable_tour'    => !empty($ct_options['disable_tour']),
+            'tour_permalink'  => isset($ct_options['tour_permalink']) ? $ct_options['tour_permalink'] : '',
+        )));
+        if (get_option('ct_booking_rewrite_signature') !== $rewrite_signature)
+        {
+            flush_rewrite_rules(false);
+            update_option('ct_booking_rewrite_signature', $rewrite_signature);
         }
     }
 

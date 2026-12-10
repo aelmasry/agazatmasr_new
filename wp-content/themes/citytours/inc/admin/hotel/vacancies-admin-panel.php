@@ -41,11 +41,12 @@ if (!class_exists('CT_Hotel_Vacancy_List_Table')) :
                     endif;
                 case 'date_from':
                 case 'date_to':
+                    $post_type = isset($_REQUEST['post_type']) ? sanitize_key(wp_unslash($_REQUEST['post_type'])) : 'hotel';
                     $actions = array(
-                        'edit' => '<a href="' . esc_url(sprintf($link_pattern, sanitize_text_field($_REQUEST['post_type']), 'vacancies', 'edit', $item['id'])) . '">Edit</a>',
-                        'delete' => '<a href="' . esc_url(sprintf($link_pattern, sanitize_text_field($_REQUEST['post_type']), 'vacancies', 'delete', $item['id'] . '&_wpnonce=' . wp_create_nonce('vacancy_delete'))) . '">Delete</a>'
+                        'edit' => '<a href="' . esc_url(sprintf($link_pattern, $post_type, 'vacancies', 'edit', $item['id'])) . '">Edit</a>',
+                        'delete' => '<a href="' . esc_url(sprintf($link_pattern, $post_type, 'vacancies', 'delete', $item['id'] . '&_wpnonce=' . wp_create_nonce('vacancy_delete'))) . '">Delete</a>'
                     );
-                    $content = '<a href="' . esc_url(sprintf($link_pattern, sanitize_text_field($_REQUEST['post_type']), 'vacancies', 'edit', $item['id'])) . '">' . $item[$column_name] . '</a>';
+                    $content = '<a href="' . esc_url(sprintf($link_pattern, $post_type, 'vacancies', 'edit', $item['id'])) . '">' . $item[$column_name] . '</a>';
                     //Return the title contents
                     return sprintf('%1$s %2$s', $content, $this->row_actions($actions));
                 default:
@@ -116,14 +117,19 @@ if (!class_exists('CT_Hotel_Vacancy_List_Table')) :
 
             if (isset($_POST['_wpnonce']) && !empty($_POST['_wpnonce'])) {
 
-                $nonce = filter_input(INPUT_POST, '_wpnonce', FILTER_SANITIZE_STRING);
+                $nonce = sanitize_text_field(wp_unslash($_POST['_wpnonce']));
                 $action = 'bulk-' . $this->_args['plural'];
 
                 if (!wp_verify_nonce($nonce, $action))
                     wp_die('Sorry, your nonce did not verify');
             }
             if ('bulk_delete' === $this->current_action()) {
-                $selected_ids = $_GET[$this->_args['singular']];
+                $selected_ids = isset($_GET[$this->_args['singular']]) && is_array($_GET[$this->_args['singular']])
+                    ? array_values(array_filter(array_map('absint', $_GET[$this->_args['singular']])))
+                    : array();
+                if (empty($selected_ids)) {
+                    return;
+                }
                 $how_many = count($selected_ids);
                 $placeholders = array_fill(0, $how_many, '%d');
                 $format = implode(', ', $placeholders);
@@ -139,6 +145,7 @@ if (!class_exists('CT_Hotel_Vacancy_List_Table')) :
 
                 $wpdb->query($wpdb->prepare($sql, $selected_ids));
                 wp_redirect(admin_url('edit.php?post_type=hotel&page=vacancies&bulk_delete=true'));
+                exit;
             }
         }
 
@@ -164,9 +171,9 @@ if (!class_exists('CT_Hotel_Vacancy_List_Table')) :
                 'price_per_person' => 'CT_Vacancies.price_per_person',
                 'active' => 'CT_Vacancies.active',
             );
-            $requested_orderby = isset($_REQUEST['orderby']) ? sanitize_key($_REQUEST['orderby']) : 'id';
+            $requested_orderby = isset($_REQUEST['orderby']) ? sanitize_key(wp_unslash($_REQUEST['orderby'])) : 'id';
             $orderby = isset($sortable_orderby[$requested_orderby]) ? $sortable_orderby[$requested_orderby] : $sortable_orderby['id'];
-            $requested_order = isset($_REQUEST['order']) ? strtoupper(sanitize_text_field($_REQUEST['order'])) : 'DESC';
+            $requested_order = isset($_REQUEST['order']) ? strtoupper(sanitize_text_field(wp_unslash($_REQUEST['order']))) : 'DESC';
             $order = in_array($requested_order, array('ASC', 'DESC'), true) ? $requested_order : 'DESC';
             $current_page = $this->get_pagenum();
             $post_table_name = $wpdb->prefix . 'posts';
@@ -177,7 +184,7 @@ if (!class_exists('CT_Hotel_Vacancy_List_Table')) :
             if (!empty($_REQUEST['room_type_id']))
                 $where .= " AND CT_Vacancies.room_type_id = '" . esc_sql(ct_room_org_id($_REQUEST['room_type_id'])) . "'";
             if (!empty($_REQUEST['date']))
-                $where .= " AND CT_Vacancies.date_from <= '" . esc_sql($_REQUEST['date']) . "' and CT_Vacancies.date_to > '" . $_REQUEST['date'] . "'";
+                $where .= " AND CT_Vacancies.date_from <= '" . esc_sql($_REQUEST['date']) . "' and CT_Vacancies.date_to > '" . esc_sql($_REQUEST['date']) . "'";
             if (!current_user_can('manage_options')) {
                 $where .= " AND hotel.post_author = '" . get_current_user_id() . "' ";
             }
@@ -191,9 +198,9 @@ if (!class_exists('CT_Hotel_Vacancy_List_Table')) :
             $data = $wpdb->get_results($sql, ARRAY_A);
 
             $sql = sprintf('SELECT COUNT(*) FROM %1$s as CT_Vacancies INNER JOIN %2$s as hotel ON CT_Vacancies.hotel_id=hotel.ID WHERE %3$s', CT_HOTEL_VACANCIES_TABLE, $post_table_name, $where);
-            $total_items = $wpdb->get_var($sql);
+            $total_items = (int) $wpdb->get_var($sql);
 
-            $this->items = $data;
+            $this->items = is_array($data) ? $data : array();
             $this->set_pagination_args(array(
                 'total_items' => $total_items, //WE have to calculate the total number of items
                 'per_page' => $per_page, //WE have to determine how many items to show on a page
@@ -331,8 +338,8 @@ if (!function_exists('ct_hotel_vacancy_render_list_page')) {
             <input type="button" name="vacancy_filter" id="vacancy-filter" class="button" value="Filter">
             <a href="edit.php?post_type=hotel&amp;page=vacancies" class="button-secondary">Show All</a>
             <form id="accomo-vacancies-filter" method="get">
-                <input type="hidden" name="post_type" value="<?php echo esc_attr($_REQUEST['post_type']) ?>" />
-                <input type="hidden" name="page" value="<?php echo esc_attr($_REQUEST['page']) ?>" />
+                <input type="hidden" name="post_type" value="<?php echo esc_attr(isset($_REQUEST['post_type']) ? sanitize_key(wp_unslash($_REQUEST['post_type'])) : 'hotel') ?>" />
+                <input type="hidden" name="page" value="<?php echo esc_attr(isset($_REQUEST['page']) ? sanitize_key(wp_unslash($_REQUEST['page'])) : 'vacancies') ?>" />
         <?php $ctVancancyTable->display() ?>
             </form>
 
@@ -366,6 +373,7 @@ if (!function_exists('ct_hotel_vacancy_render_manage_page')) {
             'price_per_room' => '',
             'price_per_person' => '',
             'price_per_child' => '',
+            'price_per_child2' => '',
             'promotion' => 0,
             'active' => 1,
         );
@@ -511,7 +519,9 @@ if (!function_exists('ct_hotel_vacancy_render_manage_page')) {
                         <td><input type="text" name="price_per_person" value="<?php if (!empty($vacancy_data['price_per_person'])) echo esc_attr($vacancy_data['price_per_person']); ?>"></td>
                     </tr>
         <?php
-        $vacancy_data['price_per_child'] = json_decode($vacancy_data['price_per_child'], true);
+        $vacancy_data['price_per_child'] = !empty($vacancy_data['price_per_child']) && is_string($vacancy_data['price_per_child'])
+            ? json_decode($vacancy_data['price_per_child'], true)
+            : array();
         ?>
                     <tr>
                         <td colspan="2" style="padding:10px !important;">
@@ -532,7 +542,9 @@ if (!function_exists('ct_hotel_vacancy_render_manage_page')) {
                     </tr>
 
                     <?php
-                    $vacancy_data['price_per_child2'] = json_decode($vacancy_data['price_per_child2'], true);
+                    $vacancy_data['price_per_child2'] = !empty($vacancy_data['price_per_child2']) && is_string($vacancy_data['price_per_child2'])
+                        ? json_decode($vacancy_data['price_per_child2'], true)
+                        : array();
                     ?>
                     <tr>
                         <td colspan="2" style="padding:10px !important;">

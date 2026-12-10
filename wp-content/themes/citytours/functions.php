@@ -125,6 +125,10 @@ add_filter('pre_get_document_title', function () {
 /* Function which remove update notifications */
 function remove_update_notifications($value)
 {
+    if (!is_object($value) || !isset($value->response) || !is_array($value->response)) {
+        return $value;
+    }
+
     unset($value->response['akismet/akismet.php']);
     unset($value->response['sliderpro/sliderpro.php']);
     unset($value->response['js_composer/js_composer.php']);
@@ -144,22 +148,62 @@ function mysqlfix()
 
 function custom_login_redirect($redirect_to, $request, $user)
 {
-    if (is_wp_error($user)) {
+    if (!($user instanceof WP_User) || !$user->exists()) {
         return $redirect_to;
     }
 
-    if (user_can($user, 'administrator')) {
-        // Keep a requested destination (for example, an admin page that sent
-        // the user to sign in), while retaining the existing fallback.
-        return $redirect_to
-            ? wp_validate_redirect($redirect_to, home_url('/dashboard'))
-            : home_url('/dashboard');
-    } else {
-        return home_url();
+    $can_access_admin = user_can($user, 'manage_options')
+        || user_can($user, 'edit_posts')
+        || user_can($user, 'ct_hotel_order')
+        || user_can($user, 'ct_tour_order')
+        || user_can($user, 'operator');
+
+    if ($can_access_admin) {
+        $fallback = admin_url();
+        $target = !empty($redirect_to) ? $redirect_to : $request;
+
+        if (!empty($target)) {
+            return wp_validate_redirect($target, $fallback);
+        }
+
+        return $fallback;
     }
+
+    return home_url();
 }
 
 add_filter('login_redirect', 'custom_login_redirect', 10, 3);
+
+/**
+ * Prevent legacy Revolution Slider remote update/template/library calls
+ * (up to 5x 45s synchronous HTTP requests on every admin page load) from
+ * stalling or timing out regular wp-admin pages right after sign-in.
+ */
+function ct_skip_blocking_revslider_remote_checks($preempt, $parsed_args, $url)
+{
+    if (false !== $preempt || !is_admin() || wp_doing_ajax() || wp_doing_cron()) {
+        return $preempt;
+    }
+
+    $host = wp_parse_url($url, PHP_URL_HOST);
+    if (!is_string($host) || !preg_match('/(^|\.)themepunch(?:-ext-[a-z0-9]+)?\.tools$/i', $host)) {
+        return $preempt;
+    }
+
+    $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+    $is_explicit_revslider_request = (0 === strpos($page, 'revslider'))
+        || !empty($_GET['checkforupdates'])
+        || !empty($_GET['rs_refresh_server'])
+        || isset($_REQUEST['update_shop'])
+        || isset($_REQUEST['update_object_library']);
+
+    if ($is_explicit_revslider_request) {
+        return $preempt;
+    }
+
+    return new WP_Error('ct_revslider_remote_skipped', 'Skipped blocking RevSlider remote check on non-RevSlider admin page.');
+}
+add_filter('pre_http_request', 'ct_skip_blocking_revslider_remote_checks', 10, 3);
 
 function enqueue_hotel_js()
 {

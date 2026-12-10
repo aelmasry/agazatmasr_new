@@ -1875,6 +1875,8 @@ if (!function_exists('ct_authenticate'))
             wp_redirect(add_query_arg($_GET, ct_get_permalink_clang($ct_options['login_page'])));
             exit;
         }
+
+        return $user;
     }
 
 }
