@@ -173,8 +173,7 @@ class CT_Review_List_Table extends WP_List_Table {
 				foreach ( $post_ids as $post_id ) {
 					ct_review_calculate_rating( $post_id );
 				}
-				wp_redirect( ! empty( $_SERVER['HTTP_REFERER'] ) ? $_SERVER['HTTP_REFERER'] : admin_url( 'admin.php?page=reviews' ) );
-				exit;
+				wp_redirect( $_SERVER[HTTP_REFERER] );
 		}
 	}
 
@@ -565,8 +564,7 @@ if ( ! function_exists( 'ct_review_change_status_action' ) ) {
 		$post_id = $wpdb->get_var( $sql );
 		ct_review_calculate_rating( $post_id );
 
-		wp_redirect( ! empty( $_SERVER['HTTP_REFERER'] ) ? $_SERVER['HTTP_REFERER'] : admin_url( 'admin.php?page=reviews' ) );
-		exit;
+		wp_redirect( $_SERVER[HTTP_REFERER] );
 	}
 }
 

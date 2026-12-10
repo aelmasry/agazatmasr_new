@@ -76,12 +76,7 @@ if ( ! function_exists( 'register_visa_post_type' ) )
         }
 
         register_post_type('visa', $args);
-
-        $visa_slug = isset($args['rewrite']['slug']) ? $args['rewrite']['slug'] : 'visa';
-        if (get_option('ct_visa_rewrite_slug') !== $visa_slug) {
-            flush_rewrite_rules(false);
-            update_option('ct_visa_rewrite_slug', $visa_slug);
-        }
+        flush_rewrite_rules(false);
     }
 }
 
@@ -309,15 +304,12 @@ if (!function_exists('ct_get_visa_category'))
 
     function ct_get_visa_category()
     {
-        $object_terms = array();
         $terms = get_terms('visa-category', array('hide_empty' => 0, 'parent'=> 0));
-        if (!is_wp_error($terms) && is_array($terms)) {
-            foreach($terms as $term) {
-                $object_terms[$term->term_id] = $term->name;
-            }
+        foreach($terms as $term) {
+            $object_terms[$term->term_id] = $term->name;
         }
 
-        return $object_terms;
+        return  $object_terms;
     }
 
 }
@@ -329,19 +321,16 @@ if (!function_exists('ct_get_city_visa'))
 {
     function ct_get_city_visa()
     {
-        $object_terms = array();
         // Ensure we have a post ID
         $post_id = isset($_GET['post']) ? $_GET['post'] : (isset($_POST['post_ID']) ? $_POST['post_ID'] : null);
 
-        $tour_type = $post_id ? get_post_meta($post_id,'_visa_category',TRUE) : '';
+        $tour_type = get_post_meta($post_id,'_visa_category',TRUE);
 
         $terms = get_terms('visa-category', array('hide_empty' => 0, 'parent' => $tour_type));
-        if (!is_wp_error($terms) && is_array($terms)) {
-            foreach($terms as $term) {
-                $object_terms[$term->term_id] = $term->name;
-            }
+        foreach($terms as $term) {
+            $object_terms[$term->term_id] = $term->name;
         }
 
-        return $object_terms;
+        return  $object_terms;
     }
 }
