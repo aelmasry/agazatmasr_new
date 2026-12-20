@@ -214,6 +214,53 @@ if (!function_exists('ct_hotel_get_available_rooms'))
 }
 
 /*
+ * Select the best price row from multiple matching vacancy records.
+ *
+ * Business rules:
+ *  - Promotion (promotion = 1) takes priority over regular prices.
+ *  - Among multiple promotions, select the highest price_per_room.
+ *  - Among regular prices only, select the highest price_per_room.
+ *  - Result is independent of database row ordering.
+ *
+ * @param array $rows Array of stdClass vacancy rows.
+ * @return stdClass|null The selected row, or null if none.
+ */
+if (!function_exists('ct_hotel_select_best_price_row'))
+{
+    function ct_hotel_select_best_price_row(array $rows)
+    {
+        $selected = null;
+        $selectedPromo = false;
+        $selectedPrice = 0.0;
+
+        foreach ($rows as $row)
+        {
+            $isPromo = (int) $row->promotion === 1;
+            $price = (float) $row->price_per_room;
+
+            if ($isPromo && !$selectedPromo)
+            {
+                $selected = $row;
+                $selectedPromo = true;
+                $selectedPrice = $price;
+            }
+            elseif ($isPromo && $selectedPromo && $price > $selectedPrice)
+            {
+                $selected = $row;
+                $selectedPrice = $price;
+            }
+            elseif (!$isPromo && !$selectedPromo && $price > $selectedPrice)
+            {
+                $selected = $row;
+                $selectedPrice = $price;
+            }
+        }
+
+        return $selected;
+    }
+}
+
+/*
  * Calculate the price of selected hotel room and return price array data
  */
 if (!function_exists('ct_hotel_calc_room_price'))
@@ -331,25 +378,11 @@ if (!function_exists('ct_hotel_calc_room_price'))
 
                 if (is_array($result))
                 {
-                    $price_per_room = 0;
-                    $promotion = 0;
-                    foreach ($result as $row)
-                    {
-                        if ($row->promotion == 1)
-                        {
-                            $result = $row;
-                            $promotion = $row->promotion;
-                            $price_per_room = $row->price_per_room;
-                        }
-                        elseif ($row->price_per_room > $price_per_room && $promotion == 0)
-                        {
-                            $result = $row;
-                            $price_per_room = $row->price_per_room;
-                        }
-                    }
+                    $selected = ct_hotel_select_best_price_row($result);
+                    $result   = $selected;
                 }
 
-                $price_per_room = (float) $result->price_per_room;
+                $price_per_room = $result === null ? 0 : (float) $result->price_per_room;
                 $price_per_person = (float) $result->price_per_person;
                 $price_per_child = json_decode($result->price_per_child, true);
                 $price_per_child2 = json_decode($result->price_per_child2, true);
@@ -1191,26 +1224,11 @@ if (!function_exists('ct_hotel_calc_price_per_room'))
 
                 if (is_array($result))
                 {
-                    $price_per_room = 0;
-                    $promotion = 0;
-                    foreach ($result as $row)
-                    {
-                        if ($row->promotion == 1)
-                        {
-                            $result = $row;
-                            $promotion = $row->promotion;
-                            $price_per_room = $row->price_per_room;
-                        }
-                        elseif ($row->price_per_room > $price_per_room && $promotion == 0)
-                        {
-                            $result = $row;
-                            $price_per_room = $row->price_per_room;
-                        }
-                    }
+                    $selected = ct_hotel_select_best_price_row($result);
+                    $result   = $selected;
                 }
 
-
-                $price_per_room = (float) $result->price_per_room;
+                $price_per_room = $result === null ? 0 : (float) $result->price_per_room;
 
                 $total_price += $price_per_room;
             }
@@ -1352,23 +1370,7 @@ if (!function_exists('ct_hotel_calc_stay_prices'))
                     break;
                 }
 
-                $price_per_room = 0;
-                $promotion = 0;
-                $selected = null;
-                foreach ($result as $row)
-                {
-                    if ($row->promotion == 1)
-                    {
-                        $selected = $row;
-                        $promotion = $row->promotion;
-                        $price_per_room = $row->price_per_room;
-                    }
-                    elseif ($row->price_per_room > $price_per_room && $promotion == 0)
-                    {
-                        $selected = $row;
-                        $price_per_room = $row->price_per_room;
-                    }
-                }
+                $selected = ct_hotel_select_best_price_row($result);
 
                 $total_price += ($selected === null) ? 0 : (float) $selected->price_per_room;
             }
@@ -1671,21 +1673,17 @@ if (!function_exists('ct_hotel_average_price'))
                 return 0;
             }
 
-            $price_per_room = 0;
-            $promotion = 0;
+            // Group rows by room_type_id so selection is independent per room type and night
+            $rows_by_room = array();
             foreach ($result as $row)
             {
-                if ($row->promotion == 1)
-                {
-                    $promotion = $row->promotion;
-                    $price_per_room = $row->price_per_room;
-                }
-                elseif ($row->price_per_room > $price_per_room && $promotion == 0)
-                {
-                    $price_per_room = $row->price_per_room;
-                }
+                $rows_by_room[(int) $row->room_type_id][] = $row;
+            }
 
-                $price[$row->room_type_id] = $price_per_room;
+            foreach ($rows_by_room as $room_type_id => $room_rows)
+            {
+                $selected = ct_hotel_select_best_price_row($room_rows);
+                $price[$room_type_id] = $selected === null ? 0 : (float) $selected->price_per_room;
             }
         }
 
