@@ -16,7 +16,7 @@ foreach ($required_params as $param) {
 }
 
 // init variables
-$hotel_id = $_REQUEST['hotel_id'];
+$hotel_id = (int) $_REQUEST['hotel_id'];
 $date_from = $_REQUEST['date_from'];
 $date_to = $_REQUEST['date_to'];
 $room_ids = ct_hotel_get_available_rooms($hotel_id, $date_from, $date_to);
@@ -28,33 +28,24 @@ $add_services = ct_get_add_services_by_postid($hotel_id);
 $uid = $hotel_id . $date_from . $date_to;
 $cart = new CT_Hotel_Cart();
 
-$uri = parse_url($_SERVER['HTTP_REFERER'], PHP_URL_PATH);
+$uri = (string) parse_url($_SERVER['HTTP_REFERER'] ?? '', PHP_URL_PATH);
 $uri = explode('/', $uri);
 $uri = array_filter($uri);
 $uri = array_values($uri);
 
+$existing = CT_Hotel_Cart::get($uid);
 if (!empty($_REQUEST['rooms']) && !in_array('hotel-cart-page', $uri)) {
-    CT_Hotel_Cart::_unset($uid);
-    $data = array();
-    $data['total_price'] = 0;
-    $data['total_adults'] = 0;
-    foreach ($_REQUEST['rooms'] as $key => $value) {
-        if ($value >= 1) {
-            $data['total_adults'] += $_REQUEST['adults'][$key] * $_REQUEST['rooms'][$key];
-            for ($k = 1; $k <= $value; $k++) {
-                $price = (($_REQUEST['price'][$key] > 1)) ? $_REQUEST['price'][$key] : 0;
-                $data['room'][$key][$k] = array('rooms' => 1, 'total' => $price);
-                $data['total_price'] += $price;
-            }
-        }
-    }
-
-    $data['hotel_id'] = $_REQUEST['hotel_id'];
-    $data['date_from'] = $_REQUEST['date_from'];
-    $data['date_to'] = $_REQUEST['date_to'];
-
-    CT_Hotel_Cart::set($uid, $data);
+    $data = ct_hotel_initial_cart($hotel_id, $date_from, $date_to, $_REQUEST['rooms'], $room_ids);
+} else {
+    // Returning from checkout must display the current quote, including any changes.
+    $data = ct_hotel_price_cart($existing);
 }
+if (!$data) {
+    CT_Hotel_Cart::_unset($uid);
+    echo esc_html__('Please review room availability and guest details.', 'citytours');
+    return;
+}
+CT_Hotel_Cart::set($uid, $data);
 
 $cart_service = $cart->get_field($uid, 'add_service');
 $ct_hotel_checkout_page_url = apply_filters('ct_get_woocommerce_cart_url', ct_get_hotel_checkout_page());
@@ -100,7 +91,7 @@ if (!$ct_hotel_checkout_page_url) {
                                 if (!empty($cart->get_room_fields($uid, $room_id))) :
                                     $i = 0;
                                     foreach ($cart->get_room_fields($uid, $room_id) as $key => $value) : ?>
-                                        <tr number-row="<?php echo $key; ?>" id="<?php echo $room_id . $key; ?>">
+                                        <tr number-row="<?php echo $key; ?>" id="room-row-<?php echo (int) $room_id . '-' . (int) $key; ?>">
                                             <td class="rooms" data-title="<?php esc_attr_e('Room Type', 'citytours') ?>">
                                                 <div class="thumb_cart">
                                                     <a href="#" data-toggle="modal" data-target="#room-<?php echo esc_attr($room_id) ?>"><?php echo get_the_post_thumbnail($room_id, 'thumbnail'); ?></a>
@@ -125,7 +116,7 @@ if (!$ct_hotel_checkout_page_url) {
                                             <td class="children-count" data-title="<?php esc_attr_e('Children', 'citytours') ?>">
                                                 <?php if (!empty($max_kids)) : ?>
                                                     <div class="numbers-row input-group kids" data-min="0" data-max="<?php echo esc_attr($max_kids) ?>" data-per-room="<?php echo esc_attr($max_kids) ?>">
-                                                        <input type="text" class="qty2 form-control input-number room-kids" name="kids[<?php echo esc_attr($room_id) ?>][<?php echo $key ?>]" value="<?php echo (!empty($value['kids'])) ? esc_attr($value['adults']) : 0 ?>">
+                                                        <input type="text" class="qty2 form-control input-number room-kids" name="kids[<?php echo esc_attr($room_id) ?>][<?php echo $key ?>]" value="<?php echo esc_attr($value['kids'] ?? 0) ?>">
 
                                                         <div class="inc button_inc">+</div>
                                                         <div class="dec button_inc">-</div>
@@ -156,43 +147,7 @@ if (!$ct_hotel_checkout_page_url) {
 
                                             <td class="total" data-title="Total">
                                                 <?php
-                                                $sql = "SELECT room_type_id, rooms, price_per_room, price_per_person, price_per_child, price_per_child2 FROM " . CT_HOTEL_VACANCIES_TABLE . "
-                                                                WHERE 1=1 AND hotel_id=" . $hotel_id . " AND room_type_id=" . $room_id . "
-                                                                AND date_from <= '" . date("Y-m-d", ct_strtotime($date_from)) . "' AND date_to >= '" . date("Y-m-d", ct_strtotime($date_to)) . "'
-                                                                AND active = 1 limit 1";
-
-                                                $row = $wpdb->get_row($sql);
-                                                
-                                                if($row) {
-                                                    $pricePerChild = json_decode($row->price_per_child, true);
-                                                    $pricePerChild2 = json_decode($row->price_per_child2, true);
-                                                    
-                                                    $child_labels = [
-                                                        'طفل الاول',
-                                                        'الطفل الثاني'
-                                                    ];
-
-                                                    $lines = "<button type='button' class='close' aria-hidden='true'>&times;</button>";
-                                                    $lines .= 'سعر الغرفـة ' . ct_price($row->price_per_room) . ' لليلة<br/> <br />';
-                                                    
-                                                    $lines .= '&nbsp;' . $child_labels[0];
-                                                    $child1Price = [];
-                                                    foreach($pricePerChild as $index => $clind){
-                                                        $child1Price[] = '(' . $clind['from'] . '-' . $clind['to'] . ')' . '&nbsp;&nbsp;' . ct_price($clind['price']) ;
-                                                    }
-                                                    $lines .= implode('<br><br>اطفل الاول', $child1Price);
-                                                    $lines .= '&nbsp; لليلة <br/><br/>';
-                                                    $lines .= 'و';
-                                                    
-                                                    $lines .= '&nbsp;' . $child_labels[1];
-                                                    $child1Price2 = [];
-                                                    foreach($pricePerChild2 as $index => $clind){
-                                                        $child1Price2[] = '(' . $clind['from'] . '-' . $clind['to'] . ')' . '&nbsp;&nbsp;' . ct_price($clind['price']) ;
-                                                    }
-                                                    
-                                                    $lines .= implode('<br><br>الطفل الثاني', $child1Price2);
-                                                    $lines .= '&nbsp; لليلة <br />';
-                                                }
+                                                $lines = ct_hotel_price_details($value['prices'] ?? array());
                                                 ?>
                                                 <strong>
                                                     <?php
@@ -204,7 +159,7 @@ if (!$ct_hotel_checkout_page_url) {
                                             </td>
 
                                             <td class="new-tooltip">
-                                                <span><i data-toggle="tooltip" data-placement="top" title="<?php echo $lines ?? ""; ?>" class="fa fa-question-circle" aria-hidden="true"> ؟ </i></span>
+                                                <span><i data-toggle="tooltip" data-placement="top" title="<?php echo esc_attr($lines); ?>" class="fa fa-question-circle" aria-hidden="true"> ؟ </i></span>
                                             </td>
 
                                         </tr>
@@ -389,11 +344,15 @@ if (!$ct_hotel_checkout_page_url) {
 
                             if (response.success == 1) {
                                 var obj = JSON.parse(response.cart_data)
+                                $('.cart-list .new-tooltip i').tooltip('hide').attr('data-original-title', '');
+                                $('.cart-list td[data-title="Total"] strong').empty();
                                 $.each(obj['room'], function(index, valObj) {
                                     if (typeof valObj === 'object') {
                                         $.each(valObj, function(key, value) {
-                                            var thisObj = $('#' + index + key);
-                                            thisObj.find('td[data-title="Total"]').html("<strong data-toggle='tooltip' data-placement='top' title='Tooltip on top'> " + value['total'] + "&nbsp; ج   . م  <button type='button' class='close' aria-hidden='true'>&times;</button></strong>");
+                                            if (!value) return;
+                                            var thisObj = $('#room-row-' + index + '-' + key);
+                                            thisObj.find('td[data-title="Total"] strong').text(value.total + ' ج.م');
+                                            thisObj.find('.new-tooltip i').attr('data-original-title', value.tooltip);
                                         })
                                     }
                                 })

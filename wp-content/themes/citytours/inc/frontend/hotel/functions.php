@@ -213,6 +213,26 @@ if (!function_exists('ct_hotel_get_available_rooms'))
 
 }
 
+// Keep the existing two child schedules, unmatched-age fallback and integer charges.
+function ct_hotel_child_prices($row, $ages)
+{
+    $charges = array(0, 0);
+    foreach (array('price_per_child', 'price_per_child2') as $index => $field) {
+        if (empty($ages[$index])) continue;
+        $ranges = json_decode((string) ($row->$field ?? ''), true);
+        if (!is_array($ranges) || !$ranges) continue;
+        $charges[$index] = (int) $row->price_per_room;
+        foreach ($ranges as $range) {
+            if (isset($range['from'], $range['to'], $range['price'])
+                && $ages[$index] >= $range['from'] && $ages[$index] <= $range['to']) {
+                $charges[$index] = (int) $range['price'];
+                break;
+            }
+        }
+    }
+    return $charges;
+}
+
 /*
  * Select the best price row from multiple matching vacancy records.
  *
@@ -220,6 +240,7 @@ if (!function_exists('ct_hotel_get_available_rooms'))
  *  - Promotion (promotion = 1) takes priority over regular prices.
  *  - Among multiple promotions, select the highest price_per_room.
  *  - Among regular prices only, select the highest price_per_room.
+ *  - Break ties by applicable child charges, then the lowest vacancy ID.
  *  - Result is independent of database row ordering.
  *
  * @param array $rows Array of stdClass vacancy rows.
@@ -227,33 +248,21 @@ if (!function_exists('ct_hotel_get_available_rooms'))
  */
 if (!function_exists('ct_hotel_select_best_price_row'))
 {
-    function ct_hotel_select_best_price_row(array $rows)
+    function ct_hotel_select_best_price_row(array $rows, $ages = array())
     {
         $selected = null;
-        $selectedPromo = false;
-        $selectedPrice = 0.0;
-
-        foreach ($rows as $row)
-        {
-            $isPromo = (int) $row->promotion === 1;
-            $price = (float) $row->price_per_room;
-
-            if ($isPromo && !$selectedPromo)
-            {
-                $selected = $row;
-                $selectedPromo = true;
-                $selectedPrice = $price;
+        foreach ($rows as $row) {
+            if (!is_numeric($row->price_per_room ?? null)) continue;
+            // Compare child charges only when both primary keys tie.
+            $rank = array((int) ($row->promotion ?? 0) === 1, (float) $row->price_per_room);
+            if ($selected !== null && $rank < $best) continue;
+            if ($selected !== null && $rank === $best) {
+                $charge = array_sum(ct_hotel_child_prices($row, $ages));
+                $previous = array_sum(ct_hotel_child_prices($selected, $ages));
+                if ($charge < $previous || ($charge === $previous && ($row->id ?? 0) >= ($selected->id ?? 0))) continue;
             }
-            elseif ($isPromo && $selectedPromo && $price > $selectedPrice)
-            {
-                $selected = $row;
-                $selectedPrice = $price;
-            }
-            elseif (!$isPromo && !$selectedPromo && $price > $selectedPrice)
-            {
-                $selected = $row;
-                $selectedPrice = $price;
-            }
+            $selected = $row;
+            $best = $rank;
         }
 
         return $selected;
@@ -266,7 +275,7 @@ if (!function_exists('ct_hotel_select_best_price_row'))
 if (!function_exists('ct_hotel_calc_room_price'))
 {
 
-    function ct_hotel_calc_room_price($hotel_id, $room_type_id, $from_date, $to_date, $rooms, $adults, $kids, $kidsAge = array())
+    function ct_hotel_calc_room_price($hotel_id, $room_type_id, $from_date, $to_date, $rooms, $adults, $kids, $kidsAge = array(), &$vacancy_cache = null, $required_rooms = null)
     {
         global $wpdb;
 
@@ -315,7 +324,8 @@ if (!function_exists('ct_hotel_calc_room_price'))
         $room_type_id = esc_sql($room_type_id);
         $adults = esc_sql($adults);
         $kids = esc_sql($kids);
-        $rooms_needed = (int) $rooms;
+        // Guest limits apply to one unit; availability covers all units of this type.
+        $rooms_needed = (int) ($required_rooms ?? $rooms);
 
         $night_dates = array();
         foreach ($period as $dt)
@@ -334,7 +344,7 @@ if (!function_exists('ct_hotel_calc_room_price'))
         $stay_from = esc_sql($from_date_obj->format('Y-m-d'));
         $stay_to = esc_sql($to_date_obj->format('Y-m-d'));
         $except_sql = ( empty($except_booking_no) || empty($pin_code) ) ? "" : ( " AND NOT ( hotel_order.booking_no = '" . $except_booking_no . "' AND hotel_order.pin_code = '" . $pin_code . "' )" );
-        $sql = "SELECT check_dates.check_date, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.price_per_child2, vacancies.active, vacancies.promotion
+        $sql = "SELECT check_dates.check_date, vacancies.id, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.price_per_child2, vacancies.active, vacancies.promotion
 				FROM (" . implode(' UNION ', $sql_check_date_parts) . ") AS check_dates
 				INNER JOIN " . CT_HOTEL_VACANCIES_TABLE . " AS vacancies
 					ON vacancies.hotel_id = '" . $hotel_id . "'
@@ -356,11 +366,14 @@ if (!function_exists('ct_hotel_calc_room_price'))
 					AND bookings.date_to > check_dates.check_date
 				GROUP BY vacancies.id, check_dates.check_date, vacancies.rooms, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.price_per_child2, vacancies.active, vacancies.promotion
 				HAVING vacancies.rooms - IFNULL(SUM(bookings.rooms), 0) >= " . $rooms_needed;
-        $rows_by_date = array();
-        foreach ($wpdb->get_results($sql) as $row)
-        {
-            $rows_by_date[$row->check_date][] = $row;
+        // Share only raw candidates across units of this type in one cart calculation.
+        if (!isset($vacancy_cache[$sql])) {
+            $vacancy_cache[$sql] = array();
+            foreach ($wpdb->get_results($sql) as $row) {
+                $vacancy_cache[$sql][$row->check_date][] = $row;
+            }
         }
+        $rows_by_date = $vacancy_cache[$sql];
 
         foreach ($night_dates as $check_date)
         {
@@ -369,62 +382,24 @@ if (!function_exists('ct_hotel_calc_room_price'))
             $result = isset($rows_by_date[$check_date]) ? $rows_by_date[$check_date] : array();
 //   echo "<pre>";
 //                     print_r($result);exit;
-            if (empty($result))
+            $result = ct_hotel_select_best_price_row($result, $kidsAge);
+            if ($result === null)
             { //if no available rooms on selected date
                 return esc_html__('Sorry, The room you are booking now is just taken by another customer. Please have another look.', 'citytours');
             }
             else
             {
 
-                if (is_array($result))
-                {
-                    $selected = ct_hotel_select_best_price_row($result);
-                    $result   = $selected;
-                }
-
-                $price_per_room = $result === null ? 0 : (float) $result->price_per_room;
-                $price_per_person = (float) $result->price_per_person;
-                $price_per_child = json_decode($result->price_per_child, true);
-                $price_per_child2 = json_decode($result->price_per_child2, true);
-                
-
-
-                $kid1 = $kidsAge[0] ?? [];
-                $kid2 = $kidsAge[1] ?? [];
-                
-                // kid 1
-                $kid1Price = 0;
-                if ($kid1 && $price_per_child) {
-                    $kid1Price = $price_per_room;  // Default price if none of the age ranges match
-                    
-                    foreach ($price_per_child as $ageRange) {
-                        if ($kid1 >= $ageRange['from'] && $kid1 <= $ageRange['to']) {
-                            $kid1Price = $ageRange['price'];
-                            break;  // Break out of the loop as we found a matching age range
-                        }
-                    }
-                }
-                
-                $kid2Price = 0;
-                if ($kid2 && $price_per_child2) {
-                    $kid2Price = $price_per_room;  // Default price if none of the age ranges match
-                    
-                    foreach ($price_per_child2 as $ageRange) {
-                        if ($kid2 >= $ageRange['from'] && $kid2 <= $ageRange['to']) {
-                            $kid2Price = $ageRange['price'];
-                            break;  // Break out of the loop as we found a matching age range
-                        }
-                    }
-                }
-
-                $kid1Price= intval($kid1Price);
-                $kid2Price= intval($kid2Price);
+                $price_per_room = (float) $result->price_per_room;
+                $price_per_person = (float) ($result->price_per_person ?? 0);
+                list($kid1Price, $kid2Price) = ct_hotel_child_prices($result, $kidsAge);
                 $day_price = $price_per_room +  ($kid1Price + $kid2Price);
 
                 $price_data[$check_date] = array(
                     'ppr' => $price_per_room,
                     'ppp' => $price_per_person,
                     'ppc' => $kid1Price + $kid2Price,
+                    'child_rates' => array($result->price_per_child ?? '', $result->price_per_child2 ?? ''),
                     'total' => $day_price
                 );
 
@@ -756,8 +731,9 @@ if (!function_exists('ct_hotel_get_search_result'))
             $date_to = date("Y-m-d", strtotime($date_from . ' + 1day'));
         }
         
-        $from_date_obj = date_create_from_format(ct_get_date_format('php'), $date_from);
-        $to_date_obj = date_create_from_format(ct_get_date_format('php'), $date_to);
+        // The archive and native date inputs also send ISO dates on localized sites.
+        $from_date_obj = date_create_from_format(ct_get_date_format('php'), $date_from) ?: date_create_from_format('Y-m-d', $date_from);
+        $to_date_obj = date_create_from_format(ct_get_date_format('php'), $date_to) ?: date_create_from_format('Y-m-d', $date_to);
 
         $s_query = ''; // sql for search keyword
         $c_query = ''; // sql for conditions ( review, avg_price, user_rating )
@@ -816,6 +792,10 @@ if (!function_exists('ct_hotel_get_search_result'))
 					LEFT JOIN {$tbl_postmeta} AS meta_c3 ON (meta_c1.post_id = meta_c3.post_id) AND (meta_c3.meta_key='_room_max_kids')
 					LEFT JOIN {$tbl_postmeta} AS meta_c4 ON (t1.hotel_id = meta_c4.post_id) AND (meta_c4.meta_key='_hotel_minimum_stay')";
 
+        // SQL equivalent of the base-price selector, before the hotel's MIN(price).
+        $night_price = "COALESCE(
+            MAX(CASE WHEN vacancies.active = 1 AND vacancies.promotion = 1 THEN vacancies.price_per_room END),
+            MAX(CASE WHEN vacancies.active = 1 THEN vacancies.price_per_room END), 0)";
         // if this searh has specified date then check vacancy and booking data, but if it doesn't have specified date then only check other search factors
         if ($from_date_obj && $to_date_obj)
         {
@@ -837,7 +817,7 @@ if (!function_exists('ct_hotel_get_search_result'))
             // and vacancies.date_from >= check_dates.check_date AND vacancies.date_to <= check_dates.check_date
             // GROUP BY t3.room_id, t3.hotel_id
             $v_query = "SELECT t3.hotel_id, t3.room_id, t3.max_adults, t3.max_kids, t3.minimum_stay, rooms, MIN(price) AS price FROM (
-							SELECT t2.*, (IFNULL(vacancies.rooms,0) - IFNULL(SUM(bookings.rooms),0)) AS rooms, check_dates.check_date, (IFNULL(vacancies.price_per_room,0)) AS price, vacancies.active
+							SELECT t2.*, (IFNULL(vacancies.rooms,0) - IFNULL(SUM(bookings.rooms),0)) AS rooms, check_dates.check_date, {$night_price} AS price, vacancies.active
 							FROM ({$c_query}) AS t2
 							JOIN ( {$sql_check_date} ) AS check_dates
 							LEFT JOIN " . CT_HOTEL_VACANCIES_TABLE . " AS vacancies ON (vacancies.room_type_id = t2.room_id) AND (vacancies.date_from <= check_dates.check_date AND vacancies.date_to >= check_dates.check_date)
@@ -872,7 +852,7 @@ if (!function_exists('ct_hotel_get_search_result'))
             $days = 1;
 
             $v_query = "SELECT t3.hotel_id, t3.room_id, t3.max_adults, t3.max_kids, t3.minimum_stay, rooms, MIN(price) AS price FROM (
-							SELECT t2.*, (IFNULL(vacancies.rooms,0) - IFNULL(SUM(bookings.rooms),0)) AS rooms, (IFNULL(vacancies.price_per_room,0)) AS price, vacancies.active
+							SELECT t2.*, (IFNULL(vacancies.rooms,0) - IFNULL(SUM(bookings.rooms),0)) AS rooms, {$night_price} AS price, vacancies.active
 							FROM ({$c_query}) AS t2
 							LEFT JOIN " . CT_HOTEL_VACANCIES_TABLE . " AS vacancies ON (vacancies.room_type_id = t2.room_id)
 							LEFT JOIN ( SELECT hotel_booking.*, hotel_order.date_from, hotel_order.date_to FROM " . CT_HOTEL_BOOKINGS_TABLE . " AS hotel_booking INNER JOIN " . CT_ORDER_TABLE . " as hotel_order ON hotel_order.id = hotel_booking.order_id AND hotel_order.status!='cancelled' ) AS bookings ON (bookings.room_type_id = t2.room_id)
@@ -1181,7 +1161,7 @@ if (!function_exists('ct_hotel_calc_price_per_room'))
         $rows_by_date = array();
         if (!empty($sql_check_date_parts))
         {
-            $sql = "SELECT check_dates.check_date, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.promotion
+            $sql = "SELECT check_dates.check_date, vacancies.id, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.promotion
 					FROM (" . implode(' UNION ', $sql_check_date_parts) . ") AS check_dates
 					INNER JOIN " . CT_HOTEL_VACANCIES_TABLE . " AS vacancies
 						ON vacancies.hotel_id = '" . $hotel_id . "'
@@ -1215,23 +1195,12 @@ if (!function_exists('ct_hotel_calc_price_per_room'))
             $check_dates[] = $check_date;
             $result = isset($rows_by_date[$check_date]) ? $rows_by_date[$check_date] : array();
 
-            if (empty($result))
+            $selected = ct_hotel_select_best_price_row($result);
+            if ($selected === null)
             { //if no available rooms on selected date
                 return esc_html__('Sorry, The room you are booking now is just taken by another customer. Please have another look.', 'citytours');
             }
-            else
-            {
-
-                if (is_array($result))
-                {
-                    $selected = ct_hotel_select_best_price_row($result);
-                    $result   = $selected;
-                }
-
-                $price_per_room = $result === null ? 0 : (float) $result->price_per_room;
-
-                $total_price += $price_per_room;
-            }
+            $total_price += (float) $selected->price_per_room;
         }
 
         return $total_price;
@@ -1326,7 +1295,7 @@ if (!function_exists('ct_hotel_calc_stay_prices'))
             $sql_check_date_parts[] = "SELECT '" . esc_sql($night_date) . "' AS check_date";
         }
         $room_list = implode(',', $org_ids);
-        $sql = "SELECT check_dates.check_date, vacancies.room_type_id, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.promotion
+        $sql = "SELECT check_dates.check_date, vacancies.id, vacancies.room_type_id, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.promotion
 				FROM (" . implode(' UNION ', $sql_check_date_parts) . ") AS check_dates
 				INNER JOIN " . CT_HOTEL_VACANCIES_TABLE . " AS vacancies
 					ON vacancies.hotel_id = '" . $hotel_id . "'
@@ -1364,15 +1333,13 @@ if (!function_exists('ct_hotel_calc_stay_prices'))
             foreach ($night_dates as $check_date)
             {
                 $result = isset($rows_by_room_date[$org_id][$check_date]) ? $rows_by_room_date[$org_id][$check_date] : array();
-                if (empty($result))
+                $selected = ct_hotel_select_best_price_row($result);
+                if ($selected === null)
                 {
                     $missing_night = true;
                     break;
                 }
-
-                $selected = ct_hotel_select_best_price_row($result);
-
-                $total_price += ($selected === null) ? 0 : (float) $selected->price_per_room;
+                $total_price += (float) $selected->price_per_room;
             }
 
             if ($missing_night)
@@ -1636,7 +1603,7 @@ if (!function_exists('ct_hotel_average_price'))
         {
             $sql_check_date_parts[] = "SELECT '" . esc_sql($night_date) . "' AS check_date";
         }
-        $sql = "SELECT check_dates.check_date, vacancies.room_type_id, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.promotion
+        $sql = "SELECT check_dates.check_date, vacancies.id, vacancies.room_type_id, vacancies.price_per_room, vacancies.price_per_person, vacancies.price_per_child, vacancies.promotion
 				FROM (" . implode(' UNION ', $sql_check_date_parts) . ") AS check_dates
 				INNER JOIN " . CT_HOTEL_VACANCIES_TABLE . " AS vacancies
 					ON vacancies.hotel_id = '" . $hotel_id . "'

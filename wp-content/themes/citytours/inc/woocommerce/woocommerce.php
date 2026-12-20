@@ -81,6 +81,7 @@ if ( ! function_exists( 'ct_compatible_with_woocommerce' ) ) {
             add_action( 'product_type_options', 'ct_enable_product_type_options');
 
             /* ADD Order when customer checkout with WooCommerce */
+            add_action( 'woocommerce_after_checkout_validation', 'ct_validate_hotel_checkout', 10, 2 );
             add_action( 'woocommerce_order_status_completed', 'ct_change_order_status_as_completed', 11, 1 );
             add_action( 'woocommerce_checkout_order_processed', 'ct_add_new_booking_order', 15 );
             add_action( 'woocommerce_checkout_order_processed', 'ct_clear_cart_info', 20 );
@@ -638,7 +639,7 @@ if ( ! function_exists( 'ct_add_new_booking_order' ) ) {
 
                             $wpdb->insert( CT_TOUR_BOOKINGS_TABLE, $tour_booking_info );
                         } else { 
-                            foreach ( $booking_info[0] as $$room_info ) {
+                            foreach ( $booking_info[0] as $room_info ) {
                                 $room_booking_info = array();
                                 $room_booking_info['order_id'] = $ct_order_id;
                                 $room_booking_info['hotel_id'] = $hotel_tour_id;

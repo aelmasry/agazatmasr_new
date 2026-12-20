@@ -3,6 +3,8 @@
 if (!defined('ABSPATH'))
     exit; // Exit if accessed directly
 
+require_once __DIR__ . '/cart-pricing.php';
+
 /*
  * Calculate the price of selected hotel room and return price array data
  */
@@ -17,104 +19,38 @@ if (!function_exists('ct_hotel_update_cart'))
             exit;
         }
 
-        // init variables
-        $hotel_id = $_POST['hotel_id'];
-        $date_from = $_POST['date_from'];
-        $date_to = $_POST['date_to'];
-        $room_ids = $_POST['room_type_id'];
+        $hotel_id = filter_var($_POST['hotel_id'] ?? null, FILTER_VALIDATE_INT);
+        $date_from = $_POST['date_from'] ?? null;
+        $date_to = $_POST['date_to'] ?? null;
+        $cart_data = array('hotel_id'=>$hotel_id, 'date_from'=>$date_from, 'date_to'=>$date_to, 'round_rooms'=>true);
+        foreach ((array) ($_POST['rooms'] ?? array()) as $id => $units) {
+            foreach ((array) $units as $index => $quantity) {
+                $adults = filter_var($_POST['adults'][$id][$index] ?? 0, FILTER_VALIDATE_INT);
+                $kids = filter_var($_POST['kids'][$id][$index] ?? 0, FILTER_VALIDATE_INT);
+                if (!$quantity || $adults === 0) continue;
+                $cart_data['room'][$id][$index] = array(
+                    'rooms'=>filter_var($quantity, FILTER_VALIDATE_INT), 'adults'=>$adults,
+                    'kids'=>$kids === false ? -1 : $kids, 'kidsAge'=>$_POST['kidsAge'][$id][$index] ?? array()
+                );
+            }
+        }
+        foreach ((array) ($_POST['add_service'] ?? array()) as $id => $value) {
+            $cart_data['add_service'][$id]['qty'] = $_POST['add_service_' . $id] ?? 1;
+        }
+        $cart_data = ct_hotel_price_cart($cart_data);
+        if (!$cart_data) {
+            wp_send_json(array('success'=>0, 'message'=>esc_html__('Please review room availability and guest details.', 'citytours')));
+        }
         $uid = $hotel_id . $date_from . $date_to;
-        $cart_data = array();
-        $total_adults = 0;
-        $total_kids = 0;
-        $total_price = 0;
-
-        // function
-        foreach ($room_ids as $room_id => $value)
-        {
-            $arrayCount = max(array_keys($_POST['rooms'][$room_id]));
-
-            for ($i = 0; $i <= $arrayCount; $i++)
-            {
-                if (!empty($_POST['rooms'][$room_id][$i]) && $_POST['adults'][$room_id][$i] >= 1)
-                {
-                    $rooms = (!empty($_POST['rooms'][$room_id][$i])) ? $_POST['rooms'][$room_id][$i] : 0;
-                    $adults = (!empty($_POST['adults'][$room_id][$i]) ) ? $_POST['adults'][$room_id][$i] : 0;
-                    $kids = (!empty($_POST['kids'][$room_id][$i]) ) ? $_POST['kids'][$room_id][$i] : 0;
-                    $kidsAge = (!empty($_POST['kidsAge'][$room_id][$i]) ) ? $_POST['kidsAge'][$room_id][$i] : 0;
-
-                    if ($rooms >= 1 && $adults >= 1)
-                    {
-                        $price_data = ct_hotel_calc_room_price($hotel_id, $room_id, $date_from, $date_to, $rooms, $adults, $kids, $kidsAge);
-                    }
-                    
-                   // echo "<pre>"; print_r($price_data); exit;
-                    
-                    
-                    if ($price_data && is_array($price_data))
-                    {
-                        $cart_room_data = array();
-                        $cart_room_data['rooms'] = $rooms;
-                        $cart_room_data['adults'] = $adults;
-                        $cart_room_data['kids'] = $kids;
-                        $cart_room_data['kidsAge'] = $kidsAge;
-                        $cart_room_data['total'] = $price_data['total_price'];
-
-                        $cart_data['room'][$room_id][$i] = $cart_room_data;
-                        $total_adults += $adults;
-                        $total_kids += $kids;
-                        $total_price = round($total_price + $price_data['total_price']);
-
-                    } elseif ($price_data === 0)
-                    {
-                        wp_send_json(array(
-                            'success' => 0,
-                            'message' => $price_data
-                        ));
-                    } else
-                    {
-                        wp_send_json(array(
-                            'success' => 0,
-                            'message' => __('Some validation error is occurred while calculate price.', 'citytours')
-                        ));
-                    }
-                }
-            }
-        }
-
-        if (!empty($_POST['add_service']))
-        {
-            global $wpdb;
-
-            foreach ($_POST['add_service'] as $i => $value)
-            {
-                $services = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . CT_ADD_SERVICES_TABLE . ' WHERE id=%d AND post_id=%d', $i, $hotel_id));
-
-                if (!empty($services))
-                {
-                    $cart_add_service_data = array();
-                    $cart_add_service_data['title'] = $services->title;
-                    $cart_add_service_data['price'] = $services->price;
-                    $qty = 1;
-                    $qty = ( isset($_POST['add_service_' . $i]) ) ? $_POST['add_service_' . $i] : 1;
-                    $cart_add_service_data['qty'] = $qty;
-                    $cart_add_service_data['total'] = $cart_add_service_data['price'] * $qty;
-
-                    $cart_data['add_service'][$i] = $cart_add_service_data;
-                    $total_price += $cart_add_service_data['total'];
-                }
-            }
-        }
-
-        $cart_data['total_price'] = $total_price;
-        $cart_data['total_adults'] = $total_adults;
-        $cart_data['total_kids'] = $total_kids;
-        $cart_data['hotel_id'] = $hotel_id;
-        $cart_data['date_from'] = $date_from;
-        $cart_data['date_to'] = $date_to;
-
         CT_Hotel_Cart::_unset($uid);
 
         CT_Hotel_Cart::set($uid, $cart_data);
+        foreach ($cart_data['room'] as $id => $units) {
+            foreach ($units as $index => $unit) {
+                $cart_data['room'][$id][$index]['tooltip'] = ct_hotel_price_details($unit['prices']);
+                unset($cart_data['room'][$id][$index]['prices']);
+            }
+        }
 
         wp_send_json(array(
             'success' => 1,
@@ -155,6 +91,12 @@ if (!function_exists('ct_hotel_submit_booking'))
             {
                 $result_json['result'] = esc_html__('Sorry, your nonce did not verify.', 'citytours');
 
+                wp_send_json($result_json);
+            }
+
+            $cart_data = ct_hotel_validate_cart(CT_Hotel_Cart::get($_POST['uid']));
+            if (!$cart_data) {
+                $result_json['result'] = esc_html__('Price or availability changed. Please refresh your cart.', 'citytours');
                 wp_send_json($result_json);
             }
 
@@ -225,8 +167,6 @@ if (!function_exists('ct_hotel_submit_booking'))
             $booking_no .= $latest_order_id;
             $pin_code = mt_rand(1000, 9999);
 
-            $cart_data = CT_Hotel_Cart::get($uid);
-
             $order_info['total_price'] = $cart_data['total_price'];
             $order_info['total_adults'] = $cart_data['total_adults'];
             $order_info['total_kids'] = $cart_data['total_kids'];
@@ -278,7 +218,7 @@ if (!function_exists('ct_hotel_submit_booking'))
                 {
                     foreach ($cart_data['room'] as $room_id => $rooms_data)
                     {
-                        $cart_data['room'][$room_id] = array();
+                        $cart_data['room'][$room_id] = array('rooms'=>0, 'adults'=>0, 'kids'=>0, 'total'=>0);
                         foreach ($rooms_data as $data)
                         {
                             $cart_data['room'][$room_id]['rooms'] += $data['rooms'];
@@ -463,6 +403,8 @@ if (!function_exists('ct_create_hotel_product'))
 {
    function ct_create_hotel_product($hotel_id, $uid)
     {
+        $cart_info = ct_hotel_validate_cart(CT_Hotel_Cart::get($uid));
+        if (!$cart_info || $cart_info['hotel_id'] != $hotel_id) return false;
 
         $deposit_rate = get_post_meta($hotel_id, '_hotel_security_deposit', true);
         $deposit_rate = empty($deposit_rate) ? 0 : $deposit_rate;
@@ -480,8 +422,8 @@ if (!function_exists('ct_create_hotel_product'))
 
         if ($hotel_product_id)
         {
-            $cart = new CT_Hotel_Cart();
-            $cart_info = $cart->get($uid);
+            $cart_info['product_id'] = $hotel_product_id;
+            CT_Hotel_Cart::set($uid, $cart_info);
             $attach_id = get_post_meta($hotel_id, "_thumbnail_id", true);
 
             add_post_meta($hotel_product_id, '_thumbnail_id', $attach_id);
@@ -511,13 +453,13 @@ if (!function_exists('ct_create_hotel_product'))
             $booking_info = array();
             $temp = array();
 
-            foreach ($cart_info['room'] as $room_id => $room_info)
+            foreach ($cart_info['room'] as $room_id => $units)
             {
                 $temp['room_id'] = $room_id;
-                $temp['room_qty'] = $room_info['rooms'];
-                $temp['adults'] = $room_info['adults'];
-                $temp['kids'] = $room_info['kids'];
-                $temp['total'] = $room_info['total'];
+                $temp['room_qty'] = count($units);
+                $temp['adults'] = array_sum(array_column($units, 'adults'));
+                $temp['kids'] = array_sum(array_column($units, 'kids'));
+                $temp['total'] = array_sum(array_column($units, 'total'));
 
                 $booking_info[] = $temp;
 
@@ -527,7 +469,7 @@ if (!function_exists('ct_create_hotel_product'))
             update_post_meta($hotel_product_id, '_ct_booking_info', $booking_info);
 
             $add_service = array();
-            foreach ($cart_info['add_service'] as $service_id => $service_info)
+            foreach (($cart_info['add_service'] ?? array()) as $service_id => $service_info)
             {
                 $temp['service_id'] = $service_id;
                 $temp['title'] = $service_info['title'];
