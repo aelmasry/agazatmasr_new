@@ -93,10 +93,7 @@ if (!class_exists('Helper')) {
                     'mid_size' => 2,
                 ];
 
-                $pagination = paginate_links($args) ?? '';
-                if ($pagination) {
-                    echo str_replace("<ul class='page-numbers'>", '<ul class="pagination">', $pagination);
-                }
+                echo str_replace("<ul class='page-numbers'>", '<ul class="pagination">', paginate_links($args));
             }
 
             wp_reset_postdata();

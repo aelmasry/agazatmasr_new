@@ -240,22 +240,6 @@ if (!function_exists('ct_wishlist_page_url'))
 }
 
 /*
- * Resolve post ID from argument or global $post in template context.
- */
-if (!function_exists('ct_resolve_context_post_id'))
-{
-    function ct_resolve_context_post_id($post_id = 0)
-    {
-        if (!empty($post_id)) {
-            return $post_id;
-        }
-
-        global $post;
-        return ($post instanceof WP_Post) ? $post->ID : null;
-    }
-}
-
-/*
  * get header image src function
  */
 if (!function_exists('ct_get_header_image_src'))
@@ -264,9 +248,10 @@ if (!function_exists('ct_get_header_image_src'))
     {
         global $ct_options;
 
-        $post_id = ct_resolve_context_post_id($post_id);
-        if (null === $post_id) {
-            return '';
+        if (empty($post_id))
+        {
+            global $post;
+            $post_id = $post->ID;
         }
 
         $header_img_ids = get_post_meta($post_id, '_header_image', true);
@@ -413,9 +398,10 @@ if (!function_exists('ct_get_header_image_height'))
     {
         global $ct_options;
 
-        $post_id = ct_resolve_context_post_id($post_id);
-        if (null === $post_id) {
-            return '';
+        if (empty($post_id))
+        {
+            global $post;
+            $post_id = $post->ID;
         }
 
         $post_header_img_height = get_post_meta($post_id, '_header_image_height', true);
@@ -485,9 +471,10 @@ if (!function_exists('ct_get_header_content'))
     {
         global $ct_options;
 
-        $post_id = ct_resolve_context_post_id($post_id);
-        if (null === $post_id) {
-            return '';
+        if (empty($post_id))
+        {
+            global $post;
+            $post_id = $post->ID;
         }
 
         $post_header_content = get_post_meta($post_id, '_header_content', true);
@@ -602,10 +589,10 @@ if (!function_exists('ct_get_sidebar_position'))
     function ct_get_sidebar_position($post_id = 0)
     {
         global $ct_options;
-
-        $post_id = ct_resolve_context_post_id($post_id);
-        if (null === $post_id) {
-            return 'left';
+        if (empty($post_id))
+        {
+            global $post;
+            $post_id = $post->ID;
         }
         if ('blog' == $post_id)
         {
